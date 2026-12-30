@@ -178,19 +178,6 @@ it('connects a channel before composing the first post in the app', () => {
 // Labels the app learns before their pages are on the website, because the app
 // goes live first. Whoever adds a page takes its label off this list.
 const COMING = [
-  'guide-when-uk-customers-search',
-  'guide-see-scheduled-posts',
-  'guide-instagram-and-facebook-image-sizes',
-  'guide-set-up-a-facebook-page',
-  'guide-instagram-safe-zones',
-  'guide-link-instagram-to-a-facebook-page',
-  'guide-facebook-page-access',
-  'guide-change-a-facebook-page-name',
-  'guide-google-review-link',
-  'guide-reply-to-google-reviews',
-  'guide-facebook-and-instagram-qr-codes',
-  'guide-uk-awareness-days',
-  'guide-ai-social-media-tools-uk',
   'guide-buffer-pricing-uk',
   'guide-hootsuite-pricing-uk',
   'guide-metricool-pricing-uk',
@@ -203,7 +190,6 @@ const COMING = [
   'guide-schedule-instagram-stories',
   'guide-social-media-planner-template',
   'guide-social-media-tool-price-calculator',
-  'trade-electricians',
 ];
 
 it('says on every trial button which page it is on, with a label the app knows', () => {

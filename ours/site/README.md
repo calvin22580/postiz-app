@@ -317,25 +317,58 @@ no build step:
 
 ## Free guides for any trade (`/guides/`)
 
-Three guides aimed at searches UK owners make before they look for a tool
-(picked from OpenSEO data and live Google results, 21/12/2026). Words live in
-`pages/basics.mjs`.
+Guides aimed at searches UK owners make before they look for a tool
+(picked from OpenSEO data and live Google results, 21/12 and 24/12/2026). Words
+live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs`,
+`reviews.mjs` and `awareness.mjs` beside it.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`
   spreadsheet. The address has no year in it, so keep it and replace the dates
   each autumn. Check every date against the sources linked on the page.
+- **UK awareness days** (`/guides/uk-awareness-days/`, words in
+  `pages/awareness.mjs`): one list feeds the page and its two files, the same way.
+  A date goes in only when its organiser gives it, and its name links to that
+  page. Lists on other sites are often wrong. Days with no 2027 date yet are in
+  `waiting`: look again in February and June, and move them up. Replace the
+  whole list each autumn.
 - **How to schedule Facebook and Instagram posts**: Meta's own free tools,
   then where Kanosena fits. Meta changes its menus and limits often, so check
   the steps every few months.
 - **Best time to post in the UK**: other companies' published studies, named
   and linked. We have no timing data of our own, so don't imply that we do.
 
-Update `BASICS_CHECKED` and `lastModified()` when the facts are checked again.
+- **When UK customers search for each trade**: our own sums from Google Ads'
+  monthly estimates, in `pages/searches.mjs`, which says how they were made.
+  Redo them once a year. Print only the rounded sums, never the raw monthly
+  figures and never as a download of them: our supplier's terms don't allow
+  its data to be passed on. The trade guides quote the same searches, so
+  keep the two in step.
+- **How to see your scheduled posts**, **How to set up a Facebook Page** and the
+  three in `pages/facebook.mjs` (linking Instagram, who has access, changing the
+  name or deleting a Page): Meta's menus again, so check the steps every few
+  months. `facebook.com/help` doesn't let robots read it, so these rest on named
+  guides that say when they checked it.
+- **Google review link**, **Replying to Google reviews** and **QR codes**
+  (`pages/reviews.mjs`): the steps and rules are from Google's help pages and the
+  CMA. Kanosena doesn't read reviews or post to Google, and the pages say so.
+  `public/qr-code.js` draws the code and the sign in the browser and sends
+  nothing. `public/qrcode-generator.js` is version 2.0.4 of that npm package (MIT
+  licence, kept in the file), unchanged, so don't edit it.
+- **Instagram and Facebook picture sizes**: the free templates are drawn by
+  `render-size-templates.mjs`. Run it by hand when a size changes, the same way
+  as the share cards. **Instagram safe zones** uses the same templates, one more
+  for adverts and `public/safe-zone.js`, which lays them over a visitor's own
+  picture in the browser and never uploads it. Meta publishes figures for
+  adverts only.
 
-Three comparison guides sit beside them (words in `pages/compare.mjs`,
-22/12/2026): free schedulers, Hootsuite and Buffer alternatives with UK prices,
-and what social media management costs in the UK. Pound prices are worked out
+Update `BASICS_CHECKED`, `SCHEDULE_CHECKED`, `TIMES_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED`, `REVIEWS_CHECKED` or `AWARENESS_CHECKED`, and `lastModified()`, when the
+facts are checked again.
+
+Four comparison guides sit beside them (words in `pages/compare.mjs`): free
+schedulers, Hootsuite and Buffer alternatives with UK prices, what social media
+management costs in the UK, and what AI tools that write posts cost
+(`AI_TOOLS_CHECKED`; it says plainly that Kanosena doesn't write them). Pound prices are worked out
 from each list price and HMRC's monthly rate at the top of the file. Every claim
 about another company needs a source on its page. Check them all every three
 months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never

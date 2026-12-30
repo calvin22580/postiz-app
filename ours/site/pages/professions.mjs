@@ -45,6 +45,7 @@ const hearingSurvey = ['EuroTrak UK 2025 (Anovum for BIHIMA)', 'https://www.bihi
 const pharmacyFirst = ['How is Pharmacy First working for patients? (Healthwatch England)', 'https://nds.healthwatch.co.uk/sites/default/files/reports_library/20250630%20How%20is%20Pharmacy%20First%20working%20for%20patients.pdf'];
 const greenHeating = ['Marketing green heating and insulation: checklists (CMA)', 'https://www.gov.uk/government/publications/marketing-green-heating-and-insulation-products/product-and-pricing-checklists-and-videos'];
 const energyAttitudes = ['Public Attitudes Tracker, spring 2026 (DESNZ)', 'https://www.gov.uk/government/statistics/desnz-public-attitudes-tracker-spring-2026/desnz-public-attitudes-tracker-heat-and-energy-use-in-the-home-spring-2026-uk'];
+const electricianChoice = ['Choosing a tradesperson, December 2026 (OnePoll for NICEIC)', 'https://talkingpoints.72point.com/2026/12/eight-in-10-brits-arent-thorough-enough-when-choosing-a-tradesperson/'];
 const cyberSurvey = ['Cyber security breaches survey 2025/2026 (GOV.UK)', 'https://www.gov.uk/government/statistics/cyber-security-breaches-survey-20252026/cyber-security-breaches-survey-20252026'];
 const cyberEssentials = ['Cyber Essentials terms and conditions (IASME)', 'https://iasme.co.uk/cyber-essentials/terms-and-conditions/'];
 const rentersGuide = ['Guide to the Renters’ Rights Act (GOV.UK)', 'https://www.gov.uk/government/publications/guide-to-the-renters-rights-act/guide-to-the-renters-rights-act'];
@@ -196,7 +197,7 @@ export const professions = [
       },
       {
         h: 'Match your website’s prices',
-        p: 'Firms regulated by the SRA must show costs for services such as residential conveyancing and uncontested probate on their website, and say whether VAT is added. Link to that page, so a post never disagrees with it.',
+        p: 'If the SRA regulates your firm and you offer services such as residential conveyancing or uncontested probate, your website must show what they cost and how much VAT is added. Link to that page, so a post never disagrees with it.',
         src: ['Transparency Rules (SRA)', 'https://www.sra.org.uk/solicitors/standards-regulations/transparency-rules/'],
       },
       {
@@ -261,6 +262,7 @@ export const professions = [
         h: 'You can charge less for an MOT, never more',
         p: 'The published MOT fees are maximums. Test stations in England, Scotland and Wales can charge less. A card fee can’t take the total over the maximum. In Northern Ireland, MOTs are done at government test centres.',
         src: ['MOT testing guide: accounts and fees (DVSA)', 'https://www.gov.uk/guidance/mot-testing-guide/l-accounts-and-fees'],
+        src2: ['MOT test centres (nidirect)', 'https://nidirect.gov.uk/node/2274'],
       },
       {
         h: 'Get the “month minus a day” rule right',
@@ -319,10 +321,13 @@ export const professions = [
     year: [
       ['January', 'The month when most people look for a therapist.'],
       ['February', 'Couples work, handled lightly.'],
-      ['May', 'Mental Health Awareness Week. Check the dates and theme.'],
+      ['10 to 16 May', 'Mental Health Awareness Week. Check the Mental Health Foundation’s page for the theme.'],
       ['September and October', 'Interest rises again. World Mental Health Day is 10 October.'],
       ['November', 'Darker evenings. Say if you see people online.'],
       ['December', 'Your break, and where people can turn while you’re away.'],
+    ],
+    yearSrc: [
+      ['Mental Health Awareness Week (Mental Health Foundation)', 'https://www.mentalhealth.org.uk/our-work/public-engagement/mental-health-awareness-week'],
     ],
     rules: [
       {
@@ -444,7 +449,7 @@ export const professions = [
     one: 'a vet practice',
     also: ['vet', 'veterinary practice', 'veterinary surgery', 'animal hospital', 'vet nurse'],
     related: ['pet-businesses', 'pharmacies'],
-    checked: '22/12/2026',
+    checked: '24/12/2026',
     name: 'Vets',
     short: 'New price list rules, seasonal warnings and medicines you can’t advertise.',
     title: 'Social media for vets and veterinary practices | Kanosena',
@@ -475,6 +480,7 @@ export const professions = [
         h: 'New price rules start on 23/03/2027',
         p: 'From that date, vet businesses with 14 or fewer practices must publish a price list, the prices of the flea, tick and worming products they sell most, details of pet care plans, and any group they belong to. Larger groups have their own dates.',
         src: ['What vets need to do after the CMA’s report (GOV.UK)', 'https://www.gov.uk/guidance/what-veterinary-businesses-and-vets-need-to-do-following-the-cmas-final-vets-report'],
+        src2: ['Guide for small veterinary businesses (GOV.UK)', 'https://www.gov.uk/guidance/small-veterinary-businesses-complying-with-the-cmas-order'],
       },
       {
         h: 'Never promote a prescription-only medicine to owners',
@@ -482,13 +488,13 @@ export const professions = [
         src: ['Advertise veterinary medicines legally (VMD)', 'https://www.gov.uk/guidance/advertise-veterinary-medicines-legally'],
       },
       {
-        h: 'Keep “specialist” for specialists',
-        p: 'Only vets on the RCVS specialist list may use the title. Others can say they have a particular interest in a field.',
+        h: 'Take care with “specialist” and “Dr”',
+        p: 'Only vets on the RCVS specialist list may use “specialist”. Others can say they’re experienced in a field. A vet can use “Dr”, but add “veterinary surgeon” or “MRCVS” after the name so nobody takes them for a medical doctor.',
         src: ['Titles, advertising and endorsement (RCVS)', 'https://www.rcvs.org.uk/veterinary-professionals/conduct-and-guidance/supporting-guidance/23-protection-of-title-advertising-and-endorsement'],
       },
       {
         h: 'Prove a saving before you claim one',
-        p: 'From 23/03/2027, a post that says how much a pet care plan saves must show how you worked it out, in the same post. If you only say it saves money, link to a page that shows the sums.',
+        p: 'A post that says how much a pet care plan saves must show how you worked it out, in the same post. This applies from 23/03/2027 if your business has 14 or fewer practices. Larger groups already have to. If you only say it saves money, link to a page that shows the sums.',
         src: ['Explanatory note to the vets Order (CMA)', 'https://assets.publishing.service.gov.uk/media/6ab14876d52ca1fccea560af/explanatory_note__2_.pdf'],
       },
       {
@@ -507,7 +513,7 @@ export const professions = [
     },
     faq: [
       ['Can a vet practice advertise flea treatment?', 'It depends on the product’s class. You can’t promote a prescription-only one to the public. You can explain how fleas get into a home and ask people to talk to you.'],
-      ['Do the new price rules apply to social media posts?', 'Partly. Your price list goes on your website and in the practice. But if you’re part of a group, your posts must show clearly who owns you, and a post that says a pet care plan saves money has its own rules. If a post mentions a price, link to the list and keep the two the same.'],
+      ['Do the new price rules apply to social media posts?', 'Partly. Your price list goes on your website and in the practice. But from 23/03/2027, if you’re part of a group, your posts must show clearly who owns you, and a post that says a pet care plan saves money has its own rules. If a post mentions a price, link to the list and keep the two the same.'],
       ['How do we reply to an angry comment about a bill?', 'Thank them, say you’d like to talk it through and give a name and number. Don’t discuss the animal or the account in public.'],
     ],
   },
@@ -981,7 +987,7 @@ export const professions = [
       ['Spring', 'The garden and the first trips out.'],
       ['June', 'Care Home Open Week was in mid June in 2026. Look out for the 2027 dates.'],
       ['July', 'The month “respite care” searches are highest, as carers plan a break.'],
-      ['October and November', 'Care home searches rise again before winter.'],
+      ['October and November', 'Families start planning for winter. Say which rooms are free.'],
       ['December', 'Visiting over the holidays, and who to ring for an urgent place.'],
     ],
     rules: [
@@ -997,7 +1003,7 @@ export const professions = [
       },
       {
         h: 'Show your current rating, and only that one',
-        p: 'In England you must by law show your latest Care Quality Commission rating in the home and on your website. Take the old one down everywhere, including old posts. Use the Commission’s own graphics without changing them, and don’t say it “endorses” you. Most homes in Wales must display their rating too.',
+        p: 'In England you must by law show your latest Care Quality Commission rating, with the date it was given, in the home and on your website. Your website must also give the Commission’s web address and say where to find your latest assessment there. Take the old one down everywhere, including old posts. Use the Commission’s own graphics without changing them, and don’t say it “endorses” you. Most homes in Wales must display their rating too.',
         src: ['Regulation 20A: display of ratings (CQC)', 'https://www.cqc.org.uk/guidance-regulation/providers/regulations-service-providers-and-managers/health-social-care-act/regulation-20a'],
       },
       {
@@ -1136,7 +1142,7 @@ export const professions = [
     rules: [
       {
         h: 'Your price list has to be where you advertise',
-        p: 'By law, funeral directors must show a Standardised Price List inside each branch, in its window, and one click from the home page of their website. If you don’t have a website, it has to be wherever you market online, which includes a Facebook Page.',
+        p: 'By law, funeral directors must show a Standardised Price List inside each branch, in its window, and one click from the home page of their website. If you don’t have a website, it has to be wherever you market online, which includes a Facebook Page. The same goes for local crematorium prices and who owns the business.',
         src: funeralOrder,
       },
       {
@@ -1219,11 +1225,13 @@ export const professions = [
         h: 'You can now get an enhanced DBS check yourself',
         p: 'Since 21 January 2026, self-employed tutors in England and Wales have been able to apply for one through an umbrella body. If you mention it, say which check it is and when it was done. In Northern Ireland, apply to AccessNI the same way.',
         src: ['DBS checks for self-employed people (GOV.UK)', 'https://www.gov.uk/guidance/dbs-checks-for-self-employed-people-and-personal-employees'],
+        src2: ['AccessNI checks for self-employed people (nidirect)', 'https://www.nidirect.gov.uk/articles/accessni-checks-self-employed-or-personal-employees'],
       },
       {
         h: 'In Scotland, you must join the PVG scheme',
-        p: 'Tutoring children there, online or in person, without being in the Protecting Vulnerable Groups (PVG) scheme has been an offence since 1 July 2025.',
+        p: 'If you’re based in Scotland and teach children, online or in person, you must be in the Protecting Vulnerable Groups (PVG) scheme, wherever the children live. Working without it has been an offence since 1 July 2025.',
         src: ['Regulated roles and PVG (Disclosure Scotland)', 'https://www.disclosure.gov.scot/news/2025/02/regulated-roles-and-pvg'],
+        src2: ['PVG outside Scotland (mygov.scot)', 'https://www.mygov.scot/pvg-outside-scotland'],
       },
       {
         h: 'You need evidence for what a review claims',
@@ -1301,6 +1309,7 @@ export const professions = [
         h: 'Say you’re a registered charity',
         p: 'In England and Wales, if your income was over £10,000 last year, your fundraising material must say you’re a registered charity. That includes asking for goods, not only money. Include your number.',
         src: ['Charity fundraising: trustee duties (Charity Commission)', 'https://www.gov.uk/government/publications/charity-fundraising-a-guide-to-trustee-duties-cc20/charities-and-fundraising'],
+        src2: ['Charities Act 2011, section 39', 'https://www.legislation.gov.uk/ukpga/2011/25/part/4/crossheading/disclosure-of-registered-charity-status'],
       },
       {
         h: 'Scotland and Northern Ireland differ',
@@ -1337,7 +1346,7 @@ export const professions = [
     example: {
       label: 'Example community charity',
       cards: [
-        { day: 1, time: '10:00', channel: 'facebook', cp: 'We’re short of tinned fruit, rice and washing powder this week. We have plenty of pasta, thank you. Drop-off is at the church hall until noon. We’re a registered charity.', photo: 'charities-1', alt: 'Unlabelled tins stacked beside bags of food' },
+        { day: 1, time: '10:00', channel: 'facebook', cp: 'We’re short of tinned fruit, rice and washing powder this week. We have plenty of pasta, thank you. Drop-off is at the church hall until noon. Example community charity, registered charity number [number].', photo: 'charities-1', alt: 'Unlabelled tins stacked beside bags of food' },
         { day: 3, time: '18:30', channel: 'facebook', cp: 'Could you drive a van on alternate Tuesdays? It’s about two hours, we pay for the fuel and there’s always someone with you.', photo: 'charities-2', alt: 'The back of a van loaded with boxes and crates of vegetables' },
         { day: 5, time: '09:30', channel: 'instagram', cp: 'Your donations bought this fridge. It means we can now give out fresh fruit and vegetables, not only tins.', photo: 'charities-3', alt: 'An open fridge with jars, fruit, peppers and tomatoes' },
       ],
@@ -1548,12 +1557,12 @@ export const professions = [
       },
       {
         h: 'Tell people about its past',
-        p: 'You have to say if a car has been written off by an insurer, or if you know the mileage is wrong.',
+        p: 'You have to say if a car has been written off by an insurer, or if its mileage history doesn’t add up.',
         src: usedVehicles,
       },
       {
         h: 'Say if it’s been a hire car',
-        p: 'Hire cars, taxis and company cars may have had more wear, so the advert should probably say so. If you know several people drove it, say that too.',
+        p: 'Hire cars, taxis and company cars may have had more wear, so the advert should say so. If you know several people drove it, say that too.',
         src: ['Ex-fleet vehicles (ASA)', 'https://www.asa.org.uk/advice-online/motoring-advertising-ex-fleet-vehicles.html'],
       },
       {
@@ -1563,8 +1572,9 @@ export const professions = [
       },
       {
         h: 'A monthly payment needs the full example',
-        p: 'Mention a weekly or monthly figure and you need a representative example that’s just as prominent. If you’re not the lender, say clearly that you’re a credit broker.',
+        p: 'Mention a weekly or monthly figure and you need a representative example that’s just as prominent, plus your business name and postal address. Words such as “instant decision” need a representative APR that’s just as prominent. If you’re not the lender, say clearly that you’re a credit broker, not a lender.',
         src: ['Car finance advert case study (FCA)', 'https://www.fca.org.uk/publication/documents/transcript-case-study-1-car-finance-video.pdf'],
+        src2: ['What changed in November 2026, PS26/24 (FCA)', 'https://www.fca.org.uk/publications/policy-statements/ps26-24-simplifying-financial-promotions-rules-consumer-credit'],
       },
       {
         h: '“Up to” has to be typical enough',
@@ -1637,7 +1647,7 @@ export const professions = [
       },
       {
         h: 'Never film inside the car on a test',
-        p: 'The examiner will stop the test if you do. Don’t share dashcam film of one without permission from the DVSA and the learner. The new code covers film of lessons too, so ask first.',
+        p: 'The examiner won’t start the test if the inside of the car is being filmed. If they notice partway through, they’ll stop, and the test ends if you can’t turn the camera off quickly. Don’t post film that identifies the examiner. Don’t share dashcam film of one without permission from the DVSA and the learner. The new code covers film of lessons too, so ask first.',
         src: ['Filming or recording driving tests (DVSA)', 'https://www.gov.uk/government/publications/filming-or-recording-driving-tests/filming-or-recording-driving-tests'],
         src2: adiCode,
       },
@@ -1775,13 +1785,14 @@ export const professions = [
     year: [
       ['January', 'A high month for “hearing test” searches, after a noisy Christmas table.'],
       ['3 March', 'World Hearing Day.'],
-      ['May', 'Deaf Awareness Week. Share something from a deaf-led charity.'],
+      ['3 to 9 May', 'Deaf Awareness Week. Share something from a deaf-led charity.'],
       ['July', 'Weddings, holidays and how to keep hearing aids dry.'],
       ['October', 'Longer evenings with the television on.'],
       ['December', 'Batteries, spare parts and holiday hours. Searches are lowest.'],
     ],
     yearSrc: [
       ['Hearing loss, and when to get urgent help (NHS)', 'https://www.nhs.uk/conditions/hearing-loss/'],
+      ['Deaf Awareness Week 2027 (UK Council on Deafness)', 'https://ukcod.org/deaf-awareness-week-2027/'],
     ],
     rules: [
       {
@@ -1796,7 +1807,7 @@ export const professions = [
       },
       {
         h: 'Don’t promise more than it can do',
-        p: 'You need evidence for what you say a hearing aid does. It makes sounds louder and clearer, but it doesn’t bring hearing back. Don’t let people confuse a cheap amplifier with a hearing aid.',
+        p: 'You need evidence for what you say a hearing aid does. Don’t let people confuse a cheap amplifier with a hearing aid.',
         src: hearingAdvice,
       },
       {
@@ -1893,7 +1904,7 @@ export const professions = [
       ],
     },
     faq: [
-      ['Can a pharmacy advertise flu jabs?', 'You can tell people about the service, who can have it and how to book. Don’t name a vaccine brand. For NHS jabs, the official campaign posters are the safest thing to share.'],
+      ['Can a pharmacy advertise flu jabs?', 'For NHS jabs, share the official campaign posters. For a private service, talk about the consultation and how to book, and don’t name a vaccine. The guidance we found doesn’t say whether you can advertise a private flu jab, so ask the medicines regulator, the MHRA, before you post about one.'],
       ['Can we post about medicines you can buy without a prescription?', 'Yes, but don’t say your pharmacist recommends it. That isn’t allowed. Give its name, what it’s for and its active ingredient, and add “Always read the label”.'],
       ['Who should run the page?', 'Anyone who’s good at it, but have a pharmacist read each health post before it goes out.'],
     ],
@@ -1926,7 +1937,7 @@ export const professions = [
     year: [
       ['January and February', 'People compare quotes. Explain what’s in one.'],
       ['March', 'The highest month for solar searches.'],
-      ['31 March', 'The last day of 0% VAT on home energy-saving installations, as the law stands. It’s 5% from 1 April. It’s also the last day to apply for the extra £1,500 heat pump grant in England and Wales, for homes on oil or LPG with no mains gas.'],
+      ['31 March', 'The last day of 0% VAT on home energy-saving installations, as the law stands. It’s 5% from 1 April. It’s also the last day for a complete application for the extra £1,500 heat pump grant in England and Wales, for homes on oil or LPG with no mains gas.'],
       ['June', 'Long days. Show what a real system made this week.'],
       ['September', 'Heating is on people’s minds again.'],
       ['November', 'What panels do in winter, told honestly.'],
@@ -1935,6 +1946,7 @@ export const professions = [
       ['VAT on solar panels and other energy-saving materials (House of Commons Library)', 'https://commonslibrary.parliament.uk/research-briefings/cbp-8602/'],
       ['VAT on energy-saving materials, notice 708/6 (HMRC)', 'https://www.gov.uk/guidance/vat-on-energy-saving-materials-and-heating-equipment-notice-7086'],
       ['Boiler Upgrade Scheme: what you can get (GOV.UK)', 'https://www.gov.uk/apply-boiler-upgrade-scheme/what-you-can-get'],
+      ['Boiler Upgrade Scheme: guidance for property owners (Ofgem)', 'https://www.ofgem.gov.uk/sites/default/files/2026-11/Boiler-Upgrade-Scheme-Guidance-for-Property-Owners-V5.2.pdf'],
     ],
     rules: [
       {
@@ -1978,6 +1990,87 @@ export const professions = [
   },
 
   {
+    slug: 'electricians',
+    group: 'Home and property',
+    one: 'an electrician',
+    also: ['electrician', 'electrical contractor', 'EV charger installer', 'rewiring', 'EICR', 'fuse box'],
+    related: ['tradespeople', 'solar-and-heat-pump-installers'],
+    checked: '27/12/2026',
+    name: 'Electricians',
+    short: 'Tidy work, plain safety tips and logos you’re entitled to.',
+    title: 'Social media posts for electricians: ideas to copy',
+    description:
+      'Six social media posts for UK electricians to copy and fill in, what to photograph, when customers look for you, and the rules on logos and EV grants.',
+    h1Html: '<span class="hl">Social media</span> for electricians',
+    lede:
+      'Most of your best work ends up behind plaster. Take the photo before it’s covered, say what you did in plain words, and show people how to check you’re registered.',
+    ideasIntro: 'Most of these take one photo, and you’re already standing in front of it.',
+    ideas: [
+      ['Before the plaster goes on', 'Straight cable runs and boxes in the right place. Say which room it is and what it’s for.'],
+      ['The old fuse box and the new one', 'Two photos from the same spot. Explain what the new one does that the old one couldn’t.'],
+      ['Where the sockets should go', 'By the bed, behind the telly, inside the cupboard for the vacuum. What people wish they’d asked for.'],
+      ['What tripped it', 'The kettle, the outdoor light, the old freezer. How you found it, without making anyone feel silly.'],
+      ['A car charger, start to finish', 'Where the cable ran, how long it took and what you checked first.'],
+      ['Which jobs need a certificate', 'What you’ll hand over at the end, and why they should keep it.'],
+    ],
+    yearIntro: 'Searches for an electrician rise when the evenings get dark.',
+    year: [
+      ['January', 'One of the three busiest months for searches. Post about faults, and the jobs people put off until after Christmas.'],
+      ['31 March', 'The last day for renters and flat owners to apply for the electric car charger grant, unless it’s extended.'],
+      ['May and June', 'The quietest months for searches. Show garden lighting, outdoor sockets and jobs you’ve finished.'],
+      ['September', 'Work picks up. Get landlords to look at the date on their last report.'],
+      ['October and November', 'Busy again. The clocks go back on 31 October, so talk about outside lights and dark hallways.'],
+      ['December', 'Say when you’re closed, and who to ring if the power goes off.'],
+    ],
+    yearSrc: [
+      ['Chargepoint grant for renters and flat owners (GOV.UK)', 'https://www.find-government-grants.service.gov.uk/grants/electric-vehicle-chargepoint-grant-for-renters-and-flat-owners-1'],
+    ],
+    rules: [
+      {
+        h: 'Show a scheme’s logo only while you’re registered',
+        p: 'Using a membership logo you’re not entitled to, or claiming an approval you don’t have, is against the law. If your registration lapses, take the logo off your cover picture and your van photos too.',
+        src: logos,
+      },
+      {
+        h: 'Say which jobs have to be signed off',
+        p: 'In homes in England, that includes a new fuse box, a new circuit, and changes to a circuit near a bath or shower. A registered electrician can certify their own work. The rules are different in the rest of the UK.',
+        src: ['Building Regulations for electrics (Planning Portal)', 'https://www.planningportal.co.uk/permission/common-projects/electrics/building-regulations/'],
+      },
+      {
+        h: 'Don’t turn advice into law',
+        p: 'Landlords in England must have the electrics checked at least every five years. For people who own the home they live in, every ten years is a safety charity’s advice. Say which one you mean.',
+        src: ['Electrical safety in rented homes (GOV.UK)', 'https://www.gov.uk/government/publications/electrical-safety-standards-in-the-private-rented-sector-guidance-for-landlords-tenants-and-local-authorities'],
+        src2: ['How often to have your electrics checked (Electrical Safety First)', 'https://electricalsafetyfirst.org.uk/guidance/your-questions-answered/questions/i-live-in-a-privately-owned-property-how-often-do-i-have-to-get-the-electrics-checked'],
+      },
+      {
+        h: 'Say who can get the car charger grant',
+        p: 'It pays 75% of the cost, up to £500 a socket. This one is for people with an eligible electric or plug-in hybrid car who rent, or who own and live in a flat, and have their own private off-street parking. Only an authorised installer can fit it, so don’t offer it unless that’s you.',
+        src: ['Chargepoint grant for renters and flat owners (GOV.UK)', 'https://www.find-government-grants.service.gov.uk/grants/electric-vehicle-chargepoint-grant-for-renters-and-flat-owners-1'],
+        src2: ['Chargepoint grant guidance for installers (GOV.UK)', 'https://www.gov.uk/guidance/electric-vehicle-chargepoint-and-infrastucture-grant-guidance-for-installers'],
+      },
+      {
+        h: 'Put the whole price in the post',
+        p: 'If you give homeowners a price, include VAT and any charge they can’t avoid, such as a call-out fee. A “from” price must include them too.',
+        src: fullPrices,
+      },
+    ],
+    example: {
+      label: 'Example electrician',
+      cards: [
+        { day: 1, time: '18:30', channel: 'facebook', cp: 'Planning an extension? Tell us where the sofa and the telly are going. It’s much easier to move a socket on paper than after the plaster’s dry.', photo: 'builders-3', alt: 'A tape measure lying across a floor plan' },
+        { day: 3, time: '12:00', channel: 'instagram', cp: 'Just got the keys? Find the fuse box before you unpack, and make sure everyone at home knows where it is.', photo: 'keys', alt: 'A hand holding house keys in a doorway' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'Having work done? Before we start, we’ll tell you which rooms will lose power and for how long, so you can plan around it.', photo: 'tools', alt: 'Spanners and pliers on a workbench' },
+      ],
+    },
+    faq: [
+      ['What should an electrician post on social media?', 'Start with one finished job a week: what the problem was, what you did and the town. Add a safety tip, or a reminder of how to check you’re registered.'],
+      ['Is Facebook or Instagram better for electricians?', 'Start with a Facebook Page, because local homeowners and landlords can find your number, area and reviews there. Add Instagram if you take tidy photos of your work.'],
+      ['Can I post photos of bad wiring I find?', 'Yes, if the customer agrees and nobody can tell whose home it is. Explain the danger and how it was put right. Don’t name whoever did it.'],
+      ['Should I tell people how to fix things themselves?', 'Keep to safe things anyone can do, such as finding the fuse box or unplugging what tripped it. For anything behind a cover, tell them to call an electrician.'],
+    ],
+  },
+
+  {
     slug: 'it-support',
     group: 'Professional services and industry',
     one: 'an IT support company',
@@ -2006,7 +2099,7 @@ export const professions = [
       ['April', 'New starters: laptops and logins at the start of the tax year.'],
       ['July and August', 'Holiday cover. Fake “it’s the boss” emails.'],
       ['September', 'The second busy month for searches.'],
-      ['12 October', 'Extra security updates for Windows 10 at home are due to end. Anyone who hasn’t signed up for them is unprotected now, so post about it early.'],
+      ['12 October', 'Extra security updates for Windows 10 at home are due to end. Anyone who hasn’t signed up isn’t getting those updates now, so post about it early.'],
       ['December', 'How to reach you over the holidays, and what to switch off.'],
     ],
     yearSrc: [
@@ -2081,7 +2174,7 @@ export const professions = [
       ['14 March', 'Last day to register let properties in the West Midlands, open now. The East of England follows on 14 April.'],
       ['14 May and 14 June', 'The East Midlands, then the South East.'],
       ['14 July and 14 August', 'Yorkshire and the Humber, then the North West.'],
-      ['September', 'The highest month for “letting agents” searches. The North East’s date is the 14th.'],
+      ['September', 'Students and families have moved in. The North East’s date is the 14th.'],
       ['14 October', 'London.'],
       ['14 November', 'The South West, the last region.'],
     ],
@@ -2096,8 +2189,9 @@ export const professions = [
       },
       {
         h: 'Never write “no DSS” or “no children”',
-        p: 'In England, Wales and Scotland you can’t turn people away, or put them off, because they get benefits or have children. There are a few narrow exceptions, such as overcrowding. You can still check that they can afford the rent. In Wales and Scotland it’s a criminal offence.',
-        src: rentersGuide,
+        p: 'In England, Wales and Scotland you can’t turn people away, or put them off, because they get benefits or have children. The exceptions are narrow. In England, you can turn down a family if the home is too small for them, but that’s never a reason to refuse someone because they get benefits. You can still check that they can afford the rent. In Wales and Scotland it’s a criminal offence.',
+        src: ['Tenants who get benefits (GOV.UK)', 'https://www.gov.uk/rental-discrimination-landlords/if-someone-who-gets-benefits-wants-to-rent-your-property'],
+        src2: ['Tenants with children (GOV.UK)', 'https://www.gov.uk/guidance/renting-out-your-property-guidance-for-landlords-and-letting-agents/if-someone-who-has-children-wants-to-rent-your-property'],
       },
       {
         h: 'Show your fees with VAT in them',
@@ -2407,8 +2501,9 @@ export const professions = [
       },
       {
         h: 'Taking orders by message? Cover allergens twice',
-        p: 'If you sell online or by phone in England, Wales or Northern Ireland, people must get allergen information before they buy and again when it arrives. The same goes for Scotland.',
+        p: 'If you sell online or by phone, people must be able to get allergen information before they buy and again when it arrives. That’s so across the UK, but Scotland has its own guidance.',
         src: ['Allergen guidance for food businesses (Food Standards Agency)', 'https://www.gov.uk/government/publications/allergen-guidance-for-food-businesses/allergen-guidance-for-food-businesses'],
+        src2: ['Food allergen labelling and information (Food Standards Scotland)', 'https://www.foodstandards.gov.scot/downloads/Food_Allergen_Labelling_and_Information_Technical_Guidance_-_04_May_2023.pdf'],
       },
     ],
     example: {
@@ -2476,10 +2571,10 @@ export const professions = [
       },
       {
         h: 'Check drink offers against your nation’s law',
-        p: 'In Scotland, a change to a drink’s price has to last at least 72 hours, which rules out a happy hour, and a drink can’t be a prize unless it’s sealed and taken home. Unlimited drinks for a set price are banned in Scotland and Northern Ireland. England and Wales ban irresponsible promotions, such as drinking games.',
+        p: 'In Scotland, a change to a drink’s price has to last at least 72 hours, which rules out a happy hour, and a drink can’t be a prize unless it’s sealed and taken home. Unlimited drinks for a set price are banned in Scotland and Northern Ireland. England and Wales ban irresponsible promotions. That covers drinking games, and can cover unlimited drinks for a set price, if it risks disorder or harm.',
         src: ['Licensing (Scotland) Act 2005, schedule 3', 'https://www.legislation.gov.uk/asp/2005/16/schedule/3'],
         src2: ['Irresponsible Drinks Promotions Regulations (Northern Ireland) 2012', 'https://www.legislation.gov.uk/nisr/2012/435/contents/made'],
-        src3: ['Alcohol licensing in England and Wales (GOV.UK)', 'https://www.gov.uk/guidance/alcohol-licensing'],
+        src3: ['Licensing Act mandatory conditions, 2014 order', 'https://www.legislation.gov.uk/uksi/2014/2440/schedule/made'],
       },
     ],
     example: {
@@ -2532,7 +2627,7 @@ export const professions = [
     rules: [
       {
         h: 'Mention ATOL when a trip is ATOL protected',
-        p: 'Since 1 April 2026, ATOL holders have had to refer to ATOL protection in adverts to UK customers for the trips it covers. Put it in the post itself. The holder’s name, ATOL number and logo belong on your publicity too. Don’t add any of it to trips that aren’t covered.',
+        p: 'Since 1 April 2026, ATOL holders have had to refer to ATOL protection in adverts to UK customers for the trips it covers. We suggest putting it in the post itself. If you hold the ATOL, your publicity also needs your ATOL name, number and logo, and the Civil Aviation Authority’s set wording about protection. Don’t add any of it to trips that aren’t covered.',
         src: atolTerms,
       },
       {
@@ -2786,7 +2881,7 @@ export const professionResearch = {
     facts: [
       ['Word of mouth leads, social media counts', 'In a 2025 survey of 4,953 parents in England with children aged 14 or under, 43% got information about childcare by word of mouth, 36% from school and 22% from social media.', parents],
       ['Many parents still can’t find enough', 'In the same survey, 33% of parents whose children were all under five said there was too little information about local childcare. Opening hours, ages and spaces are worth repeating.', parents],
-      ['Looking peaks twice', '“Nursery near me” is searched most in January and September. December is its lowest month.', ownSearches, 'January'],
+      ['Looking starts in January', '“Nursery near me” is searched most in January, with rises in March and September. December is its lowest month.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Start with your Facebook Page, because parents share it. Add Instagram if someone will take photos of the room and the food each week.'],
@@ -2830,7 +2925,7 @@ export const professionResearch = {
     drafts: [
       ['One stage of a house move', 'Buying a home? After [stage] comes [next stage]. That’s when we [what you do]. It usually takes about [your real time], and the thing that slows it down most is [real reason].', 'Keys, or a set of papers with no names', 'Tuesday morning', 'Use your own typical times, and say they vary.'],
       ['What to bring to a will meeting', 'Coming in to make a will? Bring [document], [document] and a note of [information]. The meeting takes about [length], and you’ll speak to [name], our [job title].', 'A notebook and pen', 'January to March', 'Check the job title, and only say “solicitor” if they are one.'],
-      ['How we charge', 'For [service] we charge [fixed fee or range], [plus or including] VAT. That covers [what’s included]. It doesn’t cover [what isn’t]. The full list is at [link].', 'Your reception', 'Once a month', 'It must match your website word for word.'],
+      ['How we charge', 'For [service] we charge [total price or range], including VAT. That covers [what’s included]. It doesn’t cover [what isn’t]. The full list is at [link].', 'Your reception', 'Once a month', 'Include VAT, and match the figures on your website.'],
       ['A term explained', '“[Legal term]” means [plain meaning]. It matters when [situation]. This is general information. If it affects you, talk to a solicitor about your own case.', 'The word written on a card', 'Any week', 'Ask a qualified colleague to read it first.'],
       ['Someone new on the team', '[Name] has joined us as [exact job title], working on [area of law] with [colleague]. You can reach them on [number].', 'Them at their desk, with no files in view', 'Their first week', 'Check nothing on the desk or screen can be read.'],
       ['When you might not need us', 'You can do [task] yourself on [official site] for [official fee]. Come to us if [situation], because [real reason].', 'A laptop on a kitchen table', 'Any week', 'Check the official fee on the day you post.'],
@@ -2877,7 +2972,7 @@ export const professionResearch = {
       ['How often', 'Once a week is fine. A steady page looks better than a busy month and then silence.'],
     ],
     dates: [
-      ['New year enquiries', 'January', '27 December', 'What a first session is like'],
+      ['New year enquiries', 'January', 'Now', 'What a first session is like'],
       ['Awareness week', 'May 2027', 'Late April', 'One thing you’d like people to know'],
       ['Exam season', 'May and June', 'Mid April', 'If you see young people, how it works'],
       ['Autumn enquiries', 'September and October', 'Late August', 'Your free times and fees'],
@@ -2894,7 +2989,7 @@ export const professionResearch = {
   },
 
   builders: {
-    lead: 'Show a real site, real progress and your real name. More than half of homeowners who’ve used a builder say recommendations mattered most, and your posts are what they find when they look you up.',
+    lead: 'Show a real site, real progress and your real name. More than half of homeowners who’ve used a builder put recommendations in their top three reasons for choosing one, and your posts are what they find when they look you up.',
     facts: [
       ['Word of mouth wins', 'In a February 2026 survey, 834 UK homeowners who had used a builder were asked what mattered most. 55% put recommendations from friends, neighbours and family in their top three, and 23% put online reviews.', builderChoice],
       ['Trust stops projects', 'In the same research, 19% of 1,233 homeowners had put off building work in the last five years because they couldn’t find a builder they trusted.', builderChoice],
@@ -2905,7 +3000,7 @@ export const professionResearch = {
       ['How often', 'One post a week from each live site, and one that answers a question about cost or time.'],
     ],
     dates: [
-      ['Loft planning', 'January and February', '27 December', 'What a loft involves, from survey to stairs'],
+      ['Loft planning', 'January and February', 'Now', 'What a loft involves, from survey to stairs'],
       ['Spring starts', 'March and April', 'Late January', 'Your next start date'],
       ['Summer builds', 'May to August', 'March', 'How you keep a family living at home'],
       ['Finished by Christmas', 'Start by September', 'July', 'What can honestly be done in time'],
@@ -2926,6 +3021,7 @@ export const professionResearch = {
     facts: [
       ['Near, then recommended', 'The competition regulator’s survey asked 1,757 UK pet owners who’d joined their practice in the last ten years why they chose it. 68% gave its location, 44% a recommendation and 17% online reviews. The survey ran in November 2024.', vetChoice],
       ['Half looked at one practice', 'In the same group, 51% considered only one practice. Most were choosing for routine care or before they needed any, so a healthy week is a good time to be seen.', vetChoice],
+      ['Cats and rabbits miss their boosters', 'In PDSA’s 2026 report, 82% of dogs had regular boosters, against 66% of cats and 54% of rabbits. A friendly reminder to cat and rabbit owners is a useful post.', ['Preventive care, PAW Report 2026 (PDSA)', 'https://www.pdsa.org.uk/what-we-do/pdsa-animal-wellbeing-report/paw-report-2026/preventive']],
       ['Summer is flea season online', 'Owners search “flea treatment for cats” most in August. “Vets near me” is at its highest in July and August too.', ownSearches, 'August'],
     ],
     plan: [
@@ -2979,7 +3075,7 @@ export const professionResearch = {
   'financial-advisers': {
     lead: 'Show people what working with you is like. People who’ve used an adviser tend to trust them, but few check who they’re listening to.',
     facts: [
-      ['People who use advisers trust them', 'In a June 2026 survey for Aviva, 81% of people who had used a financial adviser found them trustworthy. Financial influencers scored 56%.', ['Financial information online (Aviva)', 'https://www.aviva.co.uk/financial-advice/knowledge-centre/financial-information-online/']],
+      ['People who use advisers trust them', 'In a June 2026 survey for Aviva, more than four in five people who had used a financial adviser found them trustworthy.', ['Financial information online (Aviva)', 'https://www.aviva.co.uk/financial-advice/knowledge-centre/financial-information-online/'], '4 in 5'],
       ['Most don’t check credentials', 'In a 2026 survey of 2,000 UK credit card holders, 76% said they wouldn’t check a financial professional’s credentials before following advice. Show them how.', ['Britons fail to check credentials (Zable, in The Intermediary)', 'https://theintermediary.co.uk/2026/07/76-of-britons-fail-to-check-credentials-before-following-financial-advice/']],
       ['Pension questions come early in the year', 'From January to March, “pension advice” is searched about a quarter more than usual. It drops to its lowest in December.', ownSearches, 'January'],
     ],
@@ -3120,7 +3216,7 @@ export const professionResearch = {
     facts: [
       ['Directories, search and word of mouth', 'In a 2026 survey of 1,000 families who support or organise someone’s care, 55% used NHS or council directories, 40% online search and 38% word of mouth. Among those paying for it themselves, search (50%) and word of mouth (48%) came first.', familyCare],
       ['Reputation comes before cost', 'In the same survey, 30% said reputation shaped their final choice and 29% said safety. 25% said cost. The survey covered all kinds of care, not only care homes.', familyCare],
-      ['Two times of year to be ready', 'Families search “care homes near me” all year, slightly more in January and October. “Respite care near me” is different, with its peak in July.', ownSearches, 'January'],
+      ['Two times of year to be ready', 'Families search “care homes near me” all year, but January is about a fifth above average. December is the quietest month. “Respite care near me” is different, with its peak in July.', ownSearches, 'January'],
     ],
     plan: [
       ['Where', 'Facebook. It’s where families, staff and neighbours will look for you, and relatives like to see what’s going on.'],
@@ -3248,9 +3344,9 @@ export const professionResearch = {
     drafts: [
       ['Where it went', 'You gave [amount] in [month]. It paid for [item] and [item]. Because of that, [what changed]. Thank you.', 'The thing you bought', 'First week of the month', 'Match it to your accounts.'],
       ['One role to fill', 'We need someone to [task] on [day] from [time] to [time]. You don’t need [thing people worry about]. We’ll give you [training or expenses]. Message [name].', 'The place they’d work', 'January and September', 'Say if there are checks to pass first.'],
-      ['This week’s list', 'We’re low on [item], [item] and [item]. We have enough [item]. Bring them to [place] by [day and time]. [Charity name and number].', 'An empty shelf', 'The same day each week', 'Take it down when you’re full.'],
+      ['This week’s list', 'We’re low on [item], [item] and [item]. We have enough [item]. Bring them to [place] by [day and time]. [Charity name], registered charity number [number].', 'An empty shelf', 'The same day each week', 'Take it down when you’re full.'],
       ['How to get help', 'If you’re struggling with [problem], we can [what you do]. You [do or don’t] need a referral. Come to [place] on [day], or ring [number].', 'Your front door, open', 'Once a month', 'Check the hours are right.'],
-      ['An appeal', 'We’re raising [amount] for [thing]. So far we have [amount]. If we raise more, it’ll go towards [use]. If we don’t reach it, we’ll [plan]. [Charity name and number].', 'What it’s for', 'At the start, middle and end', 'Say you’re a registered charity.'],
+      ['An appeal', 'We’re raising [amount] for [thing]. So far we have [amount]. If we raise more, it’ll go towards [use]. If we don’t reach it, we’ll [plan]. [Charity name], registered charity number [number].', 'What it’s for', 'At the start, middle and end', 'Say you’re a registered charity.'],
       ['Someone’s story', '[First name or changed name] came to us when [situation]. We [what you did]. Now [what’s different, in their words].', 'Hands, or a place they chose', 'When someone offers', 'Let them read it first, and say if you’ve changed a name.'],
     ],
   },
@@ -3326,7 +3422,7 @@ export const professionResearch = {
       ['77 plate', '01/09/2027', 'Mid August', 'New arrivals, with their history'],
     ],
     drafts: [
-      ['Just in', '[Make and model], [year], [mileage] miles. [Number] owners and [service history]. It needs [honest fault]. The price is [full price], with nothing to add.', 'The car, and then the fault', 'The day it’s ready', 'Include every compulsory fee.'],
+      ['Just in', '[Make and model], [year], [mileage] miles. [Number] owners and [service history]. It needs [honest fault]. The price is [full price], with nothing to add.', 'The car, and then the fault', 'The day it’s ready', 'Include every compulsory fee. Say if it’s been written off, or was a hire car, taxi or company car.'],
       ['Its history', 'This one was a [previous use]. It’s been [looked after how]. Here’s the [document]. Ask us anything about it.', 'The service book, names covered', 'With each new car', 'Say if it’s been written off.'],
       ['What we fixed', 'It came in with [problem]. We’ve [repair] and [repair]. We left [small thing] because [reason].', 'Before and after', 'Midweek', 'Only list work you can prove.'],
       ['Who it suits', 'If you [need], look at this. It has [feature], costs about [amount] a year to tax and fits [thing]. If you [other need], it isn’t for you.', 'The boot with something in it', 'Friday', 'Check the tax for that exact car.'],
@@ -3401,7 +3497,7 @@ export const professionResearch = {
     dates: [
       ['After Christmas', 'January', 'Late December', 'Did you miss half the conversation?'],
       ['World Hearing Day', '03/03/2027', 'Mid February', 'One sign to look for'],
-      ['Deaf Awareness Week', 'May', 'Mid April', 'How to be easier to understand'],
+      ['Deaf Awareness Week', '03/05/2027 to 09/05/2027', 'Mid April', 'How to be easier to understand'],
       ['Wedding season', 'July', 'Early June', 'Speeches, music and where to sit'],
       ['Darker evenings', 'October', 'Mid September', 'The television volume test'],
     ],
@@ -3426,7 +3522,7 @@ export const professionResearch = {
       ['How often', 'Twice a week, plus any change to your hours.'],
     ],
     dates: [
-      ['Holiday jabs', 'January', 'Early January', 'How long before a trip to come in'],
+      ['Travel health', 'January', 'Early January', 'How long before a trip to come in'],
       ['Hay fever', 'April to June', 'Mid March', 'Start before the sneezing does'],
       ['Bank holidays', 'March and May', 'Two weeks before each', 'The last day to order'],
       ['Flu vaccines', 'September and October', 'Late August', 'Who can have one, and how to book'],
@@ -3435,7 +3531,7 @@ export const professionResearch = {
     drafts: [
       ['We can treat that', 'If you’re [age or group] and have [condition], come and see the pharmacist. You don’t need [thing people assume]. If it’s [warning sign], call [number] instead.', 'The counter', 'When it’s in season', 'Check who the service covers.'],
       ['Order by', 'We’re closed on [date]. To have your prescription in time, order by [date]. If you’ve run out, [what to do].', 'A calendar', 'Before each bank holiday', 'Check with the surgery.'],
-      ['Flu clinic', 'You can have a free flu vaccine if you’re [group] or [group]. Not on the list? Ask us about our private service. We’re doing them on [days]. [How to book].', 'The consulting room', 'Late September', 'Use this year’s list and start dates, and no brand names.'],
+      ['Flu clinic', 'You can have a free flu vaccine if you’re [group] or [group]. Not on the list? Ask the pharmacist. We’re running NHS clinics on [days]. [How to book].', 'The consulting room', 'Late September', 'Use this year’s list and start dates, and no brand names.'],
       ['The quiet room', 'We have a private room for [reasons]. Ask anyone in [uniform]. You don’t have to say why.', 'The room, door open', 'Any week', 'Nobody in the picture.'],
       ['Going away?', 'If you’re off to [region], come in at least [length of time] before. Bring [information]. A consultation costs [price or nothing].', 'A passport and a map', 'January', 'Don’t name a vaccine or a tablet.'],
       ['Ask us first', 'Taking [everyday remedy] and something from the doctor? Check with us before you mix them. It takes [time], and you can ring [number].', 'A phone on the counter', 'Winter', 'Have a pharmacist read it.'],
@@ -3466,6 +3562,33 @@ export const professionResearch = {
       ['The grant', 'You may get [amount] towards [system] if [main conditions]. You can’t if [exclusion]. In England and Wales, [your firm or certified partner] applies for you. Check the rules at [official page].', 'The form on a screen, blank', 'Once a month', 'Put the conditions in the post, not the comments.'],
       ['The day itself', 'We arrive at [time]. The power is off for about [length of time]. We’ll need [access]. You’ll be left with [documents].', 'The van, unpacked', 'Any week', 'Match what you tell customers.'],
       ['Is it noisy?', 'This is [model] running at [setting], from [distance] away. Sound on. Your garden is different, so we [what you check].', 'A short video', 'Autumn', 'Don’t edit the sound.'],
+    ],
+  },
+  electricians: {
+    lead: 'Tell people how to check you before they ask. Nearly everyone says it matters that an electrician is certified, but only about a quarter of homeowners check a tradesperson’s qualifications.',
+    facts: [
+      ['They want to see you’re certified', 'In a December 2026 poll of 2,000 homeowners, 94% said it was important that an electrician is certified by a recognised body. The poll was for NICEIC, which certifies electricians.', electricianChoice],
+      ['Reviews get read more than qualifications', 'In the same poll, 57% said they check a tradesperson’s online reviews and 26% check their qualifications. Put a link to your entry on the register next to your reviews.', electricianChoice],
+      ['January, October and November stand out', '“Electrician near me” is searched about a fifth more than usual in all three. It’s quietest in spring and early summer.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Start with a Facebook Page, where local homeowners and landlords will look you up. Add Instagram for photos of the work. In local groups, write each reply yourself.'],
+      ['How often', 'Twice a week: one job and one useful tip. Take the photo while the wall’s still open.'],
+    ],
+    dates: [
+      ['New Year jobs', 'January', 'Mid December', 'Your first free day, and what you can fit in'],
+      ['Car charger grant', '31/03/2027', 'Late January', 'Who can still apply, and how long it takes you'],
+      ['Garden lighting', 'April to June', 'Mid March', 'Outside sockets and lights before the warm evenings'],
+      ['Student lets', 'July and August', 'Early June', 'Landlords: when does your report run out?'],
+      ['Dark evenings', 'October and November', 'Early September', 'Outside lights, hallways and sockets that keep tripping'],
+    ],
+    drafts: [
+      ['A finished job', 'Finished in [town]: [job]. The old [thing] was [problem]. We fitted [what], tested it and left the customer with [certificate]. It took [time].', 'Before and after, from the same spot', 'The day you finish', 'Ask the customer. Leave out the street and the alarm panel.'],
+      ['How to check us', 'Before you let any electrician start, look them up. We’re registered with [scheme] and our number is [number]. You can check it at [link].', 'You at work, with your face in it if you’re happy to', 'Every couple of months', 'It must be current on the day you post.'],
+      ['Before the wall’s closed', 'This is what’s behind the wall at a job in [town]. [Number] new sockets, [what else], and [detail you’re proud of]. In [time], nobody will see any of it.', 'Cable runs in good light', 'While the wall’s open', 'Check there’s nothing in shot that shows whose home it is.'],
+      ['Why it keeps tripping', 'A customer in [area] rang because [what kept happening]. It turned out to be [cause]. If yours does the same, unplug [item] first. If it still trips, call us on [number].', 'The culprit, unplugged', 'October to January', 'Only suggest what’s safe for anyone to do.'],
+      ['For landlords', 'Landlords in England: your electrics need checking at least every five years. Look for the date on your last report. We have [number] slots in [month], from [price].', 'A blank report on a clipboard', 'Early summer and September', 'Give the full price, and leave out names and addresses.'],
+      ['What it costs', 'What does [job] cost? Ours start at [price], including [what]. It’ll be more if [reason] or [reason]. We’ll give you the price in writing before we start.', 'The parts laid out', 'Any week', 'Include VAT if you charge it. Only promise what you always do.'],
     ],
   },
   'it-support': {
@@ -3499,7 +3622,7 @@ export const professionResearch = {
   'letting-agents': {
     lead: 'Be the agent who explains the deadlines. Most private landlords in England have one coming, and you can answer the same question for all of them at once.',
     facts: [
-      ['Half do it themselves', 'The government asked over 11,000 landlords in England in April 2026. Of those who deal with tenants’ deposits themselves, 51% used no agent. 44% used one to find tenants and 18% to manage the property.', landlordSurvey],
+      ['Half of those who handle deposits use no agent', 'The government asked over 11,000 landlords in England in April 2026. Of those who deal with tenants’ deposits themselves, 51% used no agent. 44% used one to find tenants and 18% to manage the property.', landlordSurvey],
       ['They know it’s changing', 'In the same survey, 85% knew the rules on ending a tenancy were changing. Of those, 63% said they understood the changes.', landlordSurvey],
       ['Finding a home is hard', 'In a March 2024 survey of over 2,000 tenants in England, 51% said it had been difficult to find somewhere suitable.', ['Voice of the Tenant, wave 4 (TDS Charitable Foundation)', 'https://www.tdsfoundation.org.uk/post/latest-voice-of-the-tenant-survey-reveals-changing-rental-experiences']],
     ],
@@ -3515,7 +3638,7 @@ export const professionResearch = {
       ['Cold weather', 'November', 'Mid October', 'Boilers, damp and who to ring'],
     ],
     drafts: [
-      ['The deadline', 'If you let out a home in [region], you need to register it by [date]. It costs [fee] a year for each property. Have [documents] ready. You have to start and finish it yourself, but we can add [part].', 'A calendar and some keys', 'Three months before', 'Check the official page that day.'],
+      ['The deadline', 'If you let out a home in [region], you need to register it by [date]. It costs [fee] a year for each property. Have [documents] ready. You have to start it and pay the fee yourself, but we can add [part].', 'A calendar and some keys', 'Three months before', 'Check the official page that day.'],
       ['To let', '[Number]-bed [type of home] in [area]. [One rent] a month, deposit [amount], EPC rating [letter], council tax band [band], free from [date]. Worth knowing: [drawback]. To view, [how]. Our fees: [link].', 'The best room, in daylight', 'The day it’s listed', 'No “offers over”. Copy the rating from the EPC. In Scotland, add the registration numbers. England will need them later.'],
       ['We fixed it', 'A tenant told us about [problem] on [day]. [Trade] came on [day]. It took [length of time] because [reason]. If yours does this, [what to do].', 'The part, not the home', 'Any week', 'No address and no names.'],
       ['How we choose', 'When several people want a home, we [step], then [step]. We’ll always tell you [what]. We don’t take offers over the rent.', 'A set of keys', 'Before a busy month', 'Make sure your team does this.'],
@@ -3557,7 +3680,7 @@ export const professionResearch = {
     facts: [
       ['Patients trust you', 'In early 2023, YouGov asked 1,014 UK adults and 502 recent patients about osteopaths. 96% of patients had a lot or a fair amount of confidence in them, against 46% of the public. Another 36% of the public didn’t know.', osteopathSurvey],
       ['Training counts', 'In the same survey, 91% of the public said recognised education or training was important for confidence in any health professional. Just as many said so about keeping skills up to date.', osteopathSurvey],
-      ['Steady until December', 'Don’t plan around a rush. “Chiropractor near me” is much the same from month to month, until December, when it’s more than a quarter below average.', ownSearches, 'Steady'],
+      ['Steady until December', 'Don’t plan around a rush. “Chiropractor near me” rises a little in August and is much the same the rest of the year, until December, when it’s about a quarter below average.', ownSearches, 'Steady'],
     ],
     plan: [
       ['Where', 'Facebook for local people with a bad back. Instagram for short, simple movements.'],
@@ -3613,7 +3736,7 @@ export const professionResearch = {
     facts: [
       ['They’d like to buy more', 'In an October 2025 survey of 1,000 people in Northern Ireland, 88% wanted to buy more food made in Northern Ireland or on the island of Ireland. Asked what might stop them, 61% of those said cost and 52% said there wasn’t enough of it about.', localFood],
       ['Food from here is trusted more', 'In a 2025 government survey in England, Wales and Northern Ireland, asked of people who answered online, 63% worried that food from abroad wasn’t what it claimed to be. For food from here it was 35%.', ['Food and You 2, wave 11 (Food Standards Agency)', 'https://assets.publishing.service.gov.uk/media/6a57511f9e631544544136c1/Final_v_3_Food_and_You_2_W11_trends_report_v10_Final_published_1_May.pdf']],
-      ['Butchers in December, farm shops in August', 'In December, “butchers near me” is about 46% above average. “Farm shop near me” has its best month in August, at 40% above.', ownSearches],
+      ['Butchers in December, farm shops in August', 'In December, “butchers near me” is about 30% above average. “Farm shop near me” has its best month in August, at 40% above.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for what’s in and what to order. Instagram for finished plates and the farm.'],
@@ -3641,7 +3764,7 @@ export const professionResearch = {
     facts: [
       ['Cosy beats stylish', 'In a June 2026 poll of 2,087 UK adults about the perfect pub, 33% chose a cosy, traditional atmosphere and 6% a modern, stylish one. A beer garden got 32% and pub food 31%.', ['The perfect pub (More in Common for the BBPA)', 'https://www.beerguild.co.uk/news/what-makes-the-perfect-pub-new-polling-reveals-all-on-bank-holiday']],
       ['Money keeps regulars at home', 'In a July 2025 survey of 833 adults who go to a pub at least once a month, 45% said they were going less often because of the cost of living. Say what a meal costs, and what’s free, like the garden or the band.', ['Pub visits (YouGov for the BBPA)', 'https://www.beerguild.co.uk/news/polling-shows-nearly-half-of-uk-public-visiting-pubs-less']],
-      ['Roasts in October, gardens in May', '“Sunday roast near me” is about 60% above average in October. In May and June it’s “beer garden near me” that more than doubles, and in January almost nobody searches for one.', ownSearches],
+      ['Roasts in October, gardens in May', '“Sunday roast near me” is about 50% above average in October. In May and June it’s “beer garden near me” that more than doubles, and in January almost nobody searches for one.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook for what’s on and the roast. Instagram for plates, the garden and the dog. Keep your Google opening hours right as well.'],
@@ -3671,14 +3794,14 @@ export const professionResearch = {
     facts: [
       ['Friends first, then a search', 'ABTA asked 2,082 UK adults in July and August 2026 where they’d found holiday ideas in the past year. Family and friends came top with 42%, then general internet searches with 37%. Travel agents and tour operators had 21%.', holidayHabits],
       ['They come to you to make it easier', 'In the same survey, 38% of people who’d booked a holiday abroad had used a travel professional. The top reasons were how easy it was (60%), saving time (45%) and value for money (44%).', holidayHabits],
-      ['January, June and July', 'January is about 36% above average for “travel agents”. Then the searches change: “all inclusive holidays” peaks in June, and “last minute holidays” is 85% above average in July.', ownSearches],
+      ['January, June and July', 'January is about 30% above average for “travel agents near me”. Then the searches change: “all inclusive holidays” peaks in June, and “last minute holidays” is 85% above average in July.', ownSearches],
     ],
     plan: [
       ['Where', 'Facebook, where families plan together. Add Instagram if you travel often enough to have your own pictures.'],
       ['How often', 'Three a week: a place, a tip and an offer you’ve checked that day. In January, one a day if you can keep the prices right.'],
     ],
     dates: [
-      ['January rush', 'January', '27 December', 'Opening hours, and what to bring to an appointment'],
+      ['January rush', 'January', 'Now', 'Opening hours, and what to bring to an appointment'],
       ['Easter getaways', '26 to 29 March', 'Mid January', 'Short flights and what’s open'],
       ['Summer holidays', 'July and August', 'January, then again in May', 'School dates and airports near you'],
       ['Late deals', 'July', 'Late June', 'What’s left today'],
@@ -3707,7 +3830,7 @@ export const professionResearch = {
       ['How often', 'Two a week. One finished job gives you the corner, the cupboard, the worktop and the owner’s verdict.'],
     ],
     dates: [
-      ['New year visits', 'January', 'Boxing Day', 'Opening hours, and what to measure'],
+      ['New year visits', 'January', 'Now', 'Opening hours, and what to measure'],
       ['Easter fitting', '26 to 29 March', 'January', 'Whether you can still do it, honestly'],
       ['Summer extensions', 'June to August', 'March', 'When to order so the units meet the builder'],
       ['In time for Christmas', 'December', 'Early August', 'Your last date to order'],
@@ -3729,7 +3852,7 @@ export const professionResearch = {
       ['Online leads, shops aren’t far behind', 'In an August 2026 survey of 1,000 UK adults who’d bought a new bed or mattress in the past year, 55% bought online and 41% in a shop.', bedBuying],
       ['They won’t remember the brand', 'In the same survey, 40% couldn’t name the brand they’d bought. Talk about how it feels and how big it is before you mention the maker.', bedBuying],
       ['Some look on social media first', 'In the 2025 survey, also of 1,000 buyers, 20% had used social media to research a bed or mattress. Among people aged 25 to 34 it was 38%.', ['Bed-buying survey 2025 (National Bed Federation, in Interior Daily)', 'https://www.interiordaily.com/article/9753716/national-bed-federation-reveals-how-beds-budgets-and-behaviour-are-shifting-in-2025/']],
-      ['Sales are a winter habit', '“Mattress sale” is searched about twice as often as usual in December, and nearly as much in January. For “bed shop near me”, the best months are January and October.', ownSearches, 'December'],
+      ['Sales are a winter habit', '“Mattress sale” is searched about twice as often as usual in December, and nearly as much in January. For “bed shop near me”, October is highest, with January, August and September close behind.', ownSearches, 'December'],
     ],
     plan: [
       ['Where', 'Facebook for deliveries, sales and last ones left. Instagram for rooms and close-ups of fabric.'],

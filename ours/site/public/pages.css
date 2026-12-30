@@ -371,3 +371,71 @@ ol.shown li{padding-bottom:0}
   :is(.month :is(.date,.holiday),.key span::before,.heat span[title]){forced-color-adjust:none}
   .month :is(.date,.holiday),.heat span[title]:not(.n3){color:var(--k-ink)}
 }
+
+/* a trade's year, one bar a month */
+.kinds{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(56px,6.4vw,96px)}
+.kinds h3{margin-bottom:20px;font-size:clamp(28px,3vw,42px);line-height:1.1;letter-spacing:-.036em}
+.searches td{white-space:nowrap}
+.searches th small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--muted)}
+.spark path{stroke:var(--muted);stroke-width:1;fill:none}
+.spark rect{fill:#A79DC6}
+.spark .busy{fill:var(--k-violet)}
+
+/* picture templates */
+.sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 44px}
+.sizes img{width:auto;max-width:100%;height:auto;max-height:380px;margin-bottom:18px;border-radius:14px;background:var(--tint)}
+.sizes p{margin-top:6px;font-size:16px;color:var(--muted)}
+.sizes a{display:inline-block;padding:9px 0;font-weight:600;color:var(--k-ink)}
+@media (max-width:640px){
+  .sizes{grid-template-columns:minmax(0,1fr)}
+  .searches tr{display:grid;grid-template-columns:minmax(0,1fr) 166px;gap:2px 12px}
+  .searches td{display:block;margin:0;white-space:normal}
+  .searches td::before{content:attr(data-label) ": "}
+  .searches td:nth-child(2){grid-area:1/2/5/3}
+  .searches td:nth-child(2)::before{content:none}
+}
+
+/* safe zones, and the checker that lays them over a visitor's picture */
+.zones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;color:#fff}
+.zones img{width:100%;height:auto;border-radius:16px;background:#fff}
+.zones p{margin-top:12px}
+.zones b{display:block;font-size:20px;font-weight:600}
+.checker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:32px;align-items:start}
+.split .checker p{margin:0;color:var(--k-ink)}
+.checker .controls{display:grid;gap:26px}
+.checker .controls[hidden]{display:none}
+.checker :is(p>label,legend){display:block;margin-bottom:8px;padding:0;font-weight:600}
+.checker input[type=file]{width:100%;font:inherit;font-size:16px}
+.checker ::file-selector-button{min-height:48px;margin-right:14px;padding:0 20px;border:0;border-radius:12px;background:var(--k-ink);font:inherit;font-weight:600;color:#fff;cursor:pointer}
+.checker fieldset{margin:0;padding:0;border:0}
+.checker fieldset label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.checker input[type=radio]{width:20px;height:20px;margin:0;accent-color:var(--k-ink)}
+.stage{position:relative;aspect-ratio:9/16;border-radius:20px;overflow:hidden;background:#fff}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@media (max-width:640px){
+  .checker{grid-template-columns:minmax(0,1fr)}
+  .stage{width:min(100%,300px);margin:0 auto}
+}
+
+/* a QR code and the sign to print, drawn from a visitor's link */
+.checker input:is([type=url],[type=text]){width:100%;min-height:50px;padding:0 14px;border:1px solid var(--k-ink);border-radius:10px;background:#fff;font:inherit;font-size:16px}
+.checker #full{display:block;margin-top:6px;font-size:15px}
+.checker .ctas{gap:12px}
+.checker button{border:0;font:inherit;font-weight:600;cursor:pointer}
+.checker button:disabled{opacity:.45;cursor:default}
+.sign{display:grid;gap:16px;justify-items:center;padding:28px 20px;border-radius:20px;background:#fff;text-align:center;overflow-wrap:anywhere}
+.sign canvas{width:100%;height:auto}
+.sign [hidden]{display:none}
+.sign span{display:grid;place-items:center;width:100%;aspect-ratio:1;border:2px dashed var(--edge);border-radius:12px;color:var(--muted)}
+.split .sign p:first-child{font-size:26px;font-weight:600;line-height:1.15}
+.split .sign p:nth-of-type(2){font-size:18px;font-weight:600}
+.split .sign p:last-child{font-size:13px}
+.sign p:empty{display:none}
+@media print{
+  body:has(#code:not([hidden])) :is(header,footer,.hero,.closing,.skip,main>:not(#make),#make .wrap>:first-child,.controls){display:none!important}
+  .sign:has(#code[hidden]){display:none}
+  body:has(#code:not([hidden])) :is(#make,.checker,.split){display:block;padding:0;background:none}
+  .sign{width:min(150mm,50vh);margin:10mm auto 0;padding:0;gap:8mm;break-inside:avoid}
+  .split .sign p:first-child{font-size:44px}
+  .split .sign p:nth-of-type(2){font-size:28px}
+}
