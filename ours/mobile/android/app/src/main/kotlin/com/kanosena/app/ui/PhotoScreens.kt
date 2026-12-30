@@ -92,6 +92,7 @@ import com.kanosena.app.core.instant
 import com.kanosena.app.core.readable
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** One batch of this phone, from its photos until the server has it. */
@@ -200,7 +201,11 @@ private fun Outcome(model: AppModel, result: PhotoResult, names: Names, remark: 
     var wanted by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf<String?>(null) }
     var looking by remember { mutableStateOf<Media?>(null) }
-    LaunchedEffect(result.id, result.answers.map { it.state }) { model.photos.look(result.id) }
+    // not when it only came as the screen was closing: then Home still has to tell them
+    LaunchedEffect(result.id, result.answers.map { it.state }) {
+        delay(1000)
+        model.photos.look(result.id)
+    }
     // one of them may have been moved, changed or deleted since
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(model.changes) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { model.photos.reload(result.id) } }
