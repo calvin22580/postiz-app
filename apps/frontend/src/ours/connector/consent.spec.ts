@@ -70,7 +70,7 @@ describe('consent screen permissions', () => {
     try {
       const save = screen.getByRole('checkbox', {
         name: 'Allow draft saves and destination lookups',
-        description: /Leave unticked for read-only access.*connected channel.*active plan or trial.*Discord.*attachments even without import.*business ID/,
+        description: /Leave unticked for read-only access.*connected channel.*active plan or trial.*Discord.*attachments even without import/,
       }) as HTMLInputElement;
       const choice = screen.getByRole('status');
       const allow = screen.getByRole('button', { name: 'Allow access', description: /Read-only access.*can’t contact/ });
@@ -219,7 +219,7 @@ describe('consent screen permissions', () => {
     expect(html).not.toMatch(/Pinterest|people to mention|refresh a connection/i);
     expect(html).not.toContain('Anyone with the new link can view the copy');
     expect(html).toContain('Checks may fetch media links');
-    expect(html).toContain('Shortening links can send the URLs and your business ID to the link service');
+    expect(html).not.toMatch(/shorten/i);
     expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
     expect(html).not.toMatch(/pictures and videos from public links/i);
     expect(html).toContain('save individual posts as drafts, without replies');

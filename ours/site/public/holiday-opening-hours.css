@@ -1,0 +1,92 @@
+/* OURS (2026-12-28): Holiday opening hours maker, on /guides/holiday-opening-hours/. */
+@font-face{font-family:"Caveat";src:url(/fonts/Caveat-Bold-latin.woff2) format("woff2");font-weight:700;font-display:swap}
+
+/* the example notice beside the heading */
+.paper{width:min(100%,460px);margin:0 auto;padding:clamp(24px,3vw,40px);border-radius:6px;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
+.paper figcaption{margin-bottom:22px;font-size:14px;color:var(--muted)}
+.paper .who{font-weight:600}
+.paper .what{margin-top:6px;font-size:clamp(32px,3.6vw,46px);font-weight:700;line-height:1.04;letter-spacing:-.04em;text-wrap:balance}
+.paper dl{margin-top:20px;border-block:2px solid var(--k-ink)}
+.paper dl>div{display:flex;justify-content:space-between;gap:16px;padding:12px 0}
+.paper dl>div+div{border-top:1px solid var(--line)}
+.paper :is(dt,dd){font-weight:600;line-height:1.35}
+.paper dd{text-align:right}
+.paper small{display:block;font-size:14px;font-weight:400;color:var(--muted)}
+.paper .back{margin-top:18px;font-weight:600}
+
+/* the maker: what to fill in, and what it makes beside it */
+.checker.hours{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(28px,5vw,72px)}
+#make .section-head p+p,#make noscript p{margin-top:12px;font-weight:600;color:var(--k-ink)}
+.hours h3{font-size:22px;letter-spacing:-.022em}
+.hours h3+p{margin-top:6px;color:var(--muted)}
+.hours .controls small{display:block;margin-top:6px;font-size:14px;color:var(--muted)}
+.hours select{width:100%;min-height:50px}
+.hours input:is([type=time],[type=date]){width:100%;min-width:0;min-height:50px;padding:0 12px;border:1px solid var(--k-ink);border-radius:10px;background:#fff;font:inherit;font-size:16px;color:var(--k-ink)}
+.hours input::placeholder{color:#6B6878}
+.hours input[type=checkbox],.places input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--k-ink)}
+.across{display:flex;flex-wrap:wrap;gap:0 22px}
+.across legend{float:left;width:100%}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pair .wrong{grid-column:1/-1}
+.pair .wrong:empty{display:none}
+.week{display:flex;flex-wrap:wrap;gap:0 20px;margin-bottom:12px}
+.wrong{font-weight:600;color:#A3161F}
+.single-tick label{display:flex!important;align-items:center;gap:10px;margin:0!important;min-height:44px}
+.tip{padding:14px 16px;border-left:4px solid var(--k-butter);background:#fff}
+.day+.day,#days+p,.more-days+.tip{margin-top:12px}
+#days{margin-top:18px}
+.hours .day{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:12px 16px;padding:18px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge)}
+.hours .day legend{float:left;grid-column:1/-1;margin:0;padding-right:110px;font-size:18px;line-height:1.35}
+.hours .day legend small{margin:0;font-weight:400}
+.hours .day label{display:block;min-height:0;font-size:14px;color:var(--muted);cursor:auto}
+.hours .day :is(select,input){margin-top:4px}
+.hours .status{grid-column:1}
+.hours .status span{display:block}
+.times{display:grid;grid-column:2;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.hours button.link{position:absolute;top:8px;right:12px;min-height:44px;padding:0 6px;background:none;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.hours .times+button.link{position:static;grid-column:2;justify-self:start;margin:-8px 0 -10px;padding:0}
+.hint{grid-column:1/-1;font-size:14px;color:var(--muted)}
+.hint.wrong{color:#A3161F}
+.hint:empty{display:none}
+.more-days{display:flex;flex-wrap:wrap;gap:10px}
+.hours .more-days .btn-line{min-height:44px;padding:0 16px;font-size:16px}
+.made{position:sticky;top:92px;display:grid;gap:18px}
+.made canvas{width:auto;max-width:100%;max-height:min(58vh,560px);border-radius:4px;box-shadow:0 0 0 1px var(--edge),0 18px 40px -24px rgba(18,18,18,.5)}
+.made #result{font-weight:600}
+.made .ctas{margin-top:0}
+
+/* the words to copy, and where to change the hours */
+.words{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px clamp(24px,3.4vw,48px)}
+.words label{display:block;margin-bottom:8px;font-size:20px;font-weight:600;letter-spacing:-.018em}
+.words textarea{display:block;width:100%;padding:16px;border:1px solid var(--edge);border-radius:14px;background:var(--tint);font:inherit;line-height:1.5;color:var(--k-ink);resize:vertical;field-sizing:content}
+.words .copy-row{margin-top:10px}
+.words .copy-row span{font-size:14px;font-weight:600;color:var(--k-violet-deep)}
+.words button:disabled{opacity:.45;cursor:default}
+.places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(24px,3.4vw,48px)}
+.places li{display:flex;gap:14px;padding:20px 0;border-top:1px solid var(--line)}
+.places input{margin-top:5px}
+.places label{font-size:20px;font-weight:600;letter-spacing:-.018em}
+.places p{margin-top:4px}
+.split p.words-only:not(.kicker){margin:0;color:var(--k-ink)}
+
+@media (max-width:920px){
+  .checker.hours{grid-template-columns:minmax(0,1fr)}
+  .made{position:static}
+}
+@media (max-width:640px){
+  .hours .day{grid-template-columns:minmax(0,1fr);padding:16px 14px}
+  .hours .day>*,.hours .times+button.link{grid-column:1}
+  .words,.places{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:380px){.pair{gap:10px}.hours input:is([type=time],[type=date]){padding:0 8px}}
+
+/* Printing the notice fills the sheet with it. Printing the page leaves the maker out. */
+@page notice{size:A4 portrait;margin:0}
+@media print{
+  html:not(.notice-only) :is(#make,#words){display:none!important}
+  .notice-only :is(.skip,main>:not(#make),#make .section-head,.controls,.made>:not(canvas)){display:none!important}
+  .notice-only :is(#make,#make .wrap,.checker,.made){display:block!important;position:static;max-width:none;margin:0;padding:0;border-radius:0;background:none}
+  .notice-only body{page:notice}
+  .notice-only .made canvas{display:block;width:100%;max-width:none;height:auto;max-height:100vh;object-fit:contain;border-radius:0;box-shadow:none}
+  .places li{break-inside:avoid}
+}

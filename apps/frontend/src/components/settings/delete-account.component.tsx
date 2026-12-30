@@ -12,7 +12,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { TrashIcon } from '@gitroom/frontend/components/ui/icons';
 
 // OURS (2026-12-12): show billing help on either preflight or final refusal
-import { DeleteAccountInfo, DeletionBillingHelp, deletionBlockedMessage, onlyLoginGoes, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
+import { copyFirst, DeleteAccountInfo, DeletionBillingHelp, deletionBlockedMessage, onlyLoginGoes, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
 
 export const useDeleteAccountInfo = () => {
   const fetch = useFetch();
@@ -56,7 +56,7 @@ export const useConfirmDeleteAccount = () => {
           );
 
     return deleteDialog(
-      info.hasSubscription ? `This also requests cancellation of your subscription. ${message}` : message, // OURS (2026-12-12): upstream billing only
+      `${onlyLoginGoes(info) ? '' : `${copyFirst()} `}${info.hasSubscription ? 'This also requests cancellation of your subscription. ' : ''}${message}`, // OURS (2026-12-12): upstream billing only; (2026-12-27) and how to get a copy first
       t('yes_delete_my_account', 'Yes, delete my account')
     );
   }, []);
