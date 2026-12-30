@@ -13,10 +13,12 @@ export const OursChangePassword = ({ email }: { email: string }) => {
   const [state, setState] = useState<'ready' | 'sending' | 'sent' | 'failed' | 'enough'>('ready');
 
   const send = async () => {
+    if (state === 'sending') return; // the button still takes Enter while it spins
     setState('sending');
     try {
-      const { ok, status } = await fetchData('/auth/forgot', { method: 'POST', body: JSON.stringify({ email, provider: 'LOCAL' }) });
-      setState(ok ? 'sent' : status === 429 ? 'enough' : 'failed');
+      const answer = await fetchData('/auth/forgot', { method: 'POST', body: JSON.stringify({ email, provider: 'LOCAL' }) });
+      // a link that couldn't be sent is a 201 too, with `forgot: false`
+      setState(answer.status === 429 ? 'enough' : answer.ok && (await answer.json()).forgot === true ? 'sent' : 'failed');
     } catch {
       setState('failed');
     }

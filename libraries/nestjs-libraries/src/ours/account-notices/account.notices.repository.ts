@@ -63,11 +63,12 @@ export class AccountNoticesRepository {
   }
 
   // Every assistant or app this person let in, whichever business it was for,
-  // and any still on its way in. Answers how many were connected.
+  // and any still on its way in. Answers how many were connected, which is
+  // only for the email: they are disconnected even if it can't be counted.
   async disconnectApps(userId: string) {
-    const connected = await this._assistants.model.oAuthAuthorization.count({
-      where: { userId, revokedAt: null, accessToken: { not: null } },
-    });
+    const connected = await this._assistants.model.oAuthAuthorization
+      .count({ where: { userId, revokedAt: null, accessToken: { not: null } } })
+      .catch(() => 0);
     await this._assistants.model.oAuthAuthorization.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },

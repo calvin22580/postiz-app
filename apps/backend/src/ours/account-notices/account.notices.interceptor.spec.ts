@@ -83,6 +83,15 @@ describe('a new password', () => {
     expect(notices.passwordChanged).toHaveBeenCalledWith('user-1');
   });
 
+  it('is followed up when the link ran out while it was being saved, but not for a forged one', async () => {
+    const late = AuthService.signJWT({ id: 'user-1', type: 'forgot' }, { expiresIn: -1 });
+    await run(AuthController, 'forgotReturn', { body: { token: late } }, { reset: true });
+    expect(notices.passwordChanged).toHaveBeenCalledWith('user-1');
+    vi.clearAllMocks();
+    await run(AuthController, 'forgotReturn', { body: { token: late.slice(0, -4) + 'AAAA' } }, { reset: true });
+    expect(followedUp()).toEqual([]);
+  });
+
   it('isn’t when the reset was refused', async () => {
     expect(await run(AuthController, 'forgotReturn', { body: { token: token() } }, { reset: false })).toEqual({ reset: false });
     expect(followedUp()).toEqual([]);

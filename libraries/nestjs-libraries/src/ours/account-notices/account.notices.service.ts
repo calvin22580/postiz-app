@@ -81,7 +81,7 @@ export class AccountNoticesService {
     await this.quietly(async () => { assistants = await this._repository.disconnectApps(userId); });
     await this.quietly(async () => {
       for (const { organizationId } of await this._repository.owned(userId)) {
-        await this._organisations.updateApiKey(organizationId);
+        await this.quietly(async () => { await this._organisations.updateApiKey(organizationId); });
       }
     });
     await this.quietly(async () => {

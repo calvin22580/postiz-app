@@ -81,10 +81,11 @@ export class AccountNoticesInterceptor implements NestInterceptor {
     return ROUTES.find(([on, by, at]) => on === controller && by === method && at === path)?.[3];
   }
 
-  // Upstream has just accepted this link.
+  // Upstream has just accepted this link, which may have run out while the
+  // password was being saved.
   private resetBy(token: string) {
     try {
-      return (AuthChecker.verifyJWT(token) as { id?: string }).id;
+      return (AuthChecker.verifyJWT(token, { ignoreExpiration: true }) as { id?: string }).id;
     } catch {
       return undefined;
     }

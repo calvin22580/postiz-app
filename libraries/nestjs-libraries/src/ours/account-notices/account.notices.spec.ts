@@ -69,6 +69,26 @@ describe('a new password', () => {
     expect(mail.emailService.sendEmail.mock.calls[0][2]).not.toContain('preferences');
   });
 
+  it('replaces the other keys when one can’t be', async () => {
+    const { service, organisations, sent } = make();
+    organisations.updateApiKey.mockRejectedValueOnce(new Error('down'));
+    await service.passwordChanged('user-1');
+    expect(organisations.updateApiKey.mock.calls).toEqual([['org-1'], ['org-2']]);
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+  });
+
+  it('disconnects assistants even when they can’t be counted', async () => {
+    const { AccountNoticesRepository: Repository } = await vi.importActual<typeof import('./account.notices.repository')>('./account.notices.repository');
+    const oAuthAuthorization = { count: vi.fn(async () => 2), updateMany: vi.fn(async () => ({ count: 3 })) };
+    const none = {} as any;
+    const repository = new Repository(none, none, none, none, none, { model: { oAuthAuthorization } } as any);
+    expect(await repository.disconnectApps('user-1')).toBe(2);
+    oAuthAuthorization.count.mockRejectedValue(new Error('down'));
+    expect(await repository.disconnectApps('user-1')).toBe(0);
+    expect(oAuthAuthorization.updateMany).toHaveBeenCalledTimes(2);
+    expect(oAuthAuthorization.updateMany).toHaveBeenLastCalledWith({ where: { userId: 'user-1', revokedAt: null }, data: { revokedAt: expect.any(Date) } });
+  });
+
   it('never fails the reset, whatever goes wrong', async () => {
     const { service, repository, organisations, mail, sent } = make();
     repository.disconnectApps.mockRejectedValue(new Error('down'));
