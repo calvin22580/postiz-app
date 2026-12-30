@@ -211,7 +211,7 @@ const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tiers
     name: advert.title,
     title: `${advert.title} | Kanosena`,
     description: advert.description,
-    look: ['photo-story', 'advert'],
+    look: ['photo-story', 'start'],
     scripts: [...(advert.lean === 'paste' ? ['start-list'] : []), 'start-trade'],
     heroContent: hero(esc, {
       h1Html: advert.h1Html,

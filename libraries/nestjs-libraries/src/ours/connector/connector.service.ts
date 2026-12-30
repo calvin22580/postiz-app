@@ -266,6 +266,13 @@ export class ConnectorService {
     return new Map((await this._integrations.getIntegrationsList(orgId)).map((c) => [c.id, c.providerIdentifier]));
   }
 
+  // OURS (2026-12-29): a platform this business isn't offered has no rules to
+  // give, unless it already has a channel on it.
+  async offersPlatform(orgId: string, platform: string) {
+    return (await this._trialChannels.available(orgId)).social.some((p) => p.identifier === platform) ||
+      [...(await this.channelPlatforms(orgId)).values()].includes(platform);
+  }
+
   // OURS (2026-12-22): the settings an assistant supplied that this platform
   // doesn't have.
   unknownSettings(platform: string, keys: string[]) {
