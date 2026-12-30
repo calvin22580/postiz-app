@@ -233,7 +233,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, p
 
   <nav class="jump" aria-label="Kinds of work"><div class="wrap">
     ${groups.map(group => `<a href="#${id(group)}">${esc(brief[group] ?? group)}</a>`).join('\n    ')}
-    <a href="#any-trade">For any business</a>
+    <a href="#any-trade">For any business</a>${compared.length ? '\n    <a href="#tools-and-prices">Tools and prices</a>' : ''}
   </div></nav>
 
   <div class="wrap" id="guides">
@@ -250,9 +250,16 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, p
     <section class="group" id="any-trade">
       <h2>For any business</h2>
       <ul class="tiles plain">
-        ${[...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides, ...compared].map(page).join('\n        ')}
+        ${[...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides].map(page).join('\n        ')}
       </ul>
-    </section>
+    </section>${compared.length ? `
+
+    <section class="group" id="tools-and-prices">
+      <h2>Tools and prices</h2>
+      <ul class="tiles plain">
+        ${compared.map(page).join('\n        ')}
+      </ul>
+    </section>` : ''}
   </div>
 
   <section class="group" id="not-listed">

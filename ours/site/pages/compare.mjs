@@ -33,10 +33,11 @@ export const comparisons = [
 
 // HMRC's monthly rates for January 2027, to £1.
 export const RATES = { $: 1.2757, '€': 1.1944, '£': 1 };
-const VAT = 1.2;
-export const inPounds = (currency, amount) => '£' + Math.round((amount / RATES[currency]) * VAT);
+export const VAT = 1.2;
+export const inPounds = (currency, amount, vat = VAT) => '£' + Math.round((amount / RATES[currency]) * vat);
 
 // List prices before tax, per month. `yearly` is the monthly price when you pay for a year.
+// `vat: 1` is a tool that doesn't add VAT for customers outside the EU.
 // Hootsuite shows UK visitors pounds. We could only open its dollar page, so its yearly
 // price is the one a UK comparison read there, and the monthly one is still in dollars.
 export const prices = [
@@ -44,20 +45,24 @@ export const prices = [
   { tool: 'Buffer Essentials', covers: '3 accounts', currency: '$', monthly: 18, yearly: 15 },
   { tool: 'Buffer Essentials', covers: '5 accounts', currency: '$', monthly: 30, yearly: 25 },
   { tool: 'Later Starter', covers: '1 account on each of 8 networks, without X or Google Business Profile', currency: '$', monthly: 25, yearly: 18.75 },
-  { tool: 'Metricool Starter', covers: 'Up to 5 brands, with 1 account per network in each. X costs extra', currency: '€', monthly: 20, yearly: 16 },
+  { tool: 'Metricool Starter', covers: 'Up to 5 brands, with 1 account per network in each. X costs extra', currency: '€', monthly: 20, yearly: 16, vat: 1 },
   { tool: 'Hootsuite Essentials', covers: '5 accounts', currency: '$', monthly: 99, yearly: 59, yearlyCurrency: '£' },
 ];
-const listed = ({ currency }, amount) => `${inPounds(currency, amount)} (${currency}${Number.isInteger(amount) ? amount : amount.toFixed(2)} before VAT)`;
+const listed = ({ currency, vat }, amount) => `${inPounds(currency, amount, vat)} (${currency}${Number.isInteger(amount) ? amount : amount.toFixed(2)}${vat === 1 ? ', no VAT added' : ' before VAT'})`;
 
 const SOURCES = {
   buffer: ['Buffer and Hootsuite plans (Buffer, December 2026)', 'https://buffer.com/resources/buffer-vs-hootsuite/'],
   bufferPricing: ['Buffer pricing', 'https://buffer.com/pricing'],
   bufferVat: ['Buffer on VAT and currency', 'https://support.buffer.com/articles/why-was-i-charged-that-your-bill-taxes-and-vat-explained-YMilE1mo8m'],
   hootsuite: ['Hootsuite plans', 'https://www.hootsuite.com/en-gb/plans'],
+  metaThreads: ['Threads in Meta Business Suite (Lilach Bullock)', 'https://www.lilachbullock.com/meta-business-suite-app/'],
+  hootsuiteMonthly: ['Hootsuite’s month-by-month prices (Skedlark, December 2026)', 'https://skedlark.com/compare/hootsuite-pricing/'],
   hootsuiteUk: ['Hootsuite’s UK price, seen on 27/12/2026 (Postra)', 'https://postra.co.uk/postra-vs-hootsuite/'],
   later: ['Later pricing', 'https://later.com/pricing/'],
   laterFree: ['Later’s plans, including Free', 'https://help.later.com/en/articles/14691969'],
   metricool: ['Metricool pricing', 'https://metricool.com/pricing/'],
+  metricoolVat: ['Metricool on VAT', 'https://help.metricool.com/why-am-i-being-charged-vat-on-my-invoice-1t57v'],
+  hmrcVat: ['VAT on services from abroad (HMRC, December 2026)', 'https://www.gov.uk/government/publications/revenue-and-customs-brief-17-2026-vat-reverse-charge-on-services-received-from-abroad/vat-reverse-charge-on-services-received-from-abroad'],
   metricoolFree: ['Metricool’s free plan', 'https://help.metricool.com/main-differences-between-free-and-paid-plans-bl0v9'],
   publer: ['Publer’s free plan', 'https://publer.com/help/en/article/what-is-included-in-publer-free-dliovh/'],
   publerVat: ['Publer’s price list', 'https://publer.com/plans'],
@@ -120,14 +125,14 @@ function freePage(esc, { accountsPath, trialShort, photos }) {
         <p>These are free plans, not trials. We read each company’s own pages. We haven’t tested the tools against each other.</p>
       </div>
       ${table(esc, 'Free social media scheduling plans', ['Tool', 'Accounts', 'Posts', 'Know before you start'], [
-        ['Meta Business Suite', 'Facebook Pages and Instagram business or creator accounts', 'Schedule from 20 minutes to at least 29 days ahead', 'Built for Facebook and Instagram, so other platforms need another tool'],
+        ['Meta Business Suite', 'Facebook Pages and Instagram business or creator accounts', 'Schedule from 20 minutes to at least 29 days ahead', 'Built for Facebook and Instagram. On a computer it can copy a post to Threads too. Other platforms need another tool'],
         ['Buffer', '3 accounts', '10 waiting to go out per account. The space frees up as each one is posted', 'One user, and 30 days of statistics'],
         ['Metricool', '1 brand, with 1 account per network', '20 a month', 'No LinkedIn or X'],
         ['Publer', '3 accounts, not including X', '10 waiting to go out per account', 'Published posts disappear from Publer after 24 hours'],
         ['Adobe Express', '1 account per network', 'Up to 1,000 a month across all your accounts', 'It’s mainly a design tool, with scheduling built in'],
         ['Later', '1 account per network', '12 a month per account, and drafts count. 1 a month on YouTube', 'No statistics, Instagram Stories, or Instagram and Facebook carousels. It’s in Later’s help pages but not on its pricing page, so new customers may only be offered a 14-day trial. Check before you plan around it'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.buffer, SOURCES.bufferPricing, SOURCES.metricoolFree, SOURCES.publer, SOURCES.publerNetworks, SOURCES.adobe, SOURCES.adobeLimits, SOURCES.laterFree])}. Meta’s limits are explained in <a href="${SCHEDULE_PATH}">our scheduling guide</a>. Free plans change often, so check the page before you move everything across.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.metaThreads, SOURCES.buffer, SOURCES.bufferPricing, SOURCES.metricoolFree, SOURCES.publer, SOURCES.publerNetworks, SOURCES.adobe, SOURCES.adobeLimits, SOURCES.laterFree])}. Meta’s limits are explained in <a href="${SCHEDULE_PATH}">our scheduling guide</a>. Free plans change often, so check the page before you move everything across.</p>
     </div>
   </section>
 
@@ -183,8 +188,8 @@ function freePage(esc, { accountsPath, trialShort, photos }) {
 // Each tool's price for up to five accounts when paying monthly, with VAT, dearest first.
 const bars = (esc, price) => {
   const least = (tool, covers) => {
-    const { currency, monthly } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
-    return [tool, Number(inPounds(currency, monthly).slice(1))];
+    const { currency, monthly, vat } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
+    return [tool, Number(inPounds(currency, monthly, vat).slice(1))];
   };
   const rows = [
     least('Hootsuite Essentials', '5'), least('Buffer Essentials', '5'), least('Later Starter', '1'), least('Metricool Starter', 'Up to 5'),
@@ -204,7 +209,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, photos, ti
     description: 'What Buffer, Hootsuite, Later, Metricool and Kanosena cost a small UK business, in pounds with VAT, and who each one suits.',
     heroContent: hero(esc, {
       h1Html: 'Hootsuite and Buffer <span class="hl">alternatives</span>, with UK prices',
-      lede: 'Here they are in pounds, with VAT. For two or three accounts, Buffer costs least of the ones we priced. With five, Later and Metricool can cost less. Hootsuite costs the most.',
+      lede: 'Here they are in pounds, with VAT. For two accounts, Buffer costs least of the ones we priced. With five, Later and Metricool can cost less. Hootsuite costs the most.',
       ctas: `<a class="btn btn-butter" href="#prices">See the prices</a>
         <a class="btn btn-ghost" href="#choose">Who each one suits</a>`,
       small: `Prices checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
@@ -217,10 +222,10 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, photos, ti
         <p>The smallest paid plan from each, for one person, per month. The pound prices include 20% VAT where the tool adds tax.</p>
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
-        ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed({ currency: p.yearlyCurrency || p.currency }, p.yearly)]),
+        ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed({ ...p, currency: p.yearlyCurrency || p.currency }, p.yearly)]),
         ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, X, Telegram, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `About £${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hootsuiteUk, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Hootsuite shows UK visitors its prices in pounds, but we could only open the dollar page. Its yearly price here is the one another UK tool, Postra, saw in December. Its monthly price is converted from dollars, so check it on Hootsuite’s site. Metricool lists euros and dollars, and doesn’t say which a UK card is charged in. In dollars, Starter is $25, or about ${inPounds('$', 25)} with VAT. Your bank’s rate will differ and it may add a fee.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hootsuiteUk, SOURCES.hootsuiteMonthly, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Hootsuite shows UK visitors its prices in pounds, but we could only open the dollar page. Its yearly price here is the one another UK tool, Postra, saw in December. Its monthly price is converted from dollars, so check it on Hootsuite’s site. Metricool lists euros and dollars, and doesn’t say which a UK card is charged in. In dollars, Starter is $25, or about £${Math.round(25 / RATES.$)}. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
     </div>
   </section>
@@ -230,8 +235,8 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, photos, ti
       <h2>Why VAT matters here</h2>
       <div class="say">
       <p>If you’re registered for VAT, you can usually claim it back or account for it yourself, so compare the prices before VAT. If you’re not registered, the VAT is part of what you pay.</p>
-      <p>Buffer, for example, bills everyone in US dollars and adds UK VAT unless you give it a VAT number. Steady Lamp Ltd, which runs Kanosena, isn’t registered for VAT, so we don’t add any and you can’t claim any back from us.</p>
-      <p class="fine">Source: ${sourceList(esc, [SOURCES.bufferVat])}.</p>
+      <p>Buffer, for example, bills everyone in US dollars and adds UK VAT unless you give it a VAT number. Metricool says it doesn’t charge VAT to customers outside the EU. HMRC expects overseas suppliers like that to start adding it for businesses that aren’t registered from 01/04/2027, if the law passes. Steady Lamp Ltd, which runs Kanosena, isn’t registered for VAT, so we don’t add any and you can’t claim any back from us.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferVat, SOURCES.metricoolVat, SOURCES.hmrcVat])}.</p>
       </div>
     </div>
   </section>
@@ -250,6 +255,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, photos, ti
         <li><b>Hootsuite</b><span>You have a team and many accounts. Its larger plans charge per person, and accounts are unlimited from Professional up. That’s a lot to pay for if you work alone.</span></li>
         <li><b>Kanosena</b><span>${photos ? 'You have photos of your work and no time to write. It writes the Facebook and Instagram posts and schedules them, and you pay' : `You write your own posts for Facebook and Instagram and want a simple calendar ${allPlans ? 'with prices' : 'at one price'}`} in pounds. New accounts can also connect Bluesky, X, Telegram, Discord, Tumblr and your own WordPress site.</span></li>
       </ul>
+      <p class="guide-link">Know how many accounts you have? <a href="${BASICS_PATH}social-media-tool-price-calculator/">Work out what each tool would cost you</a>. Or see every plan from <a href="${BASICS_PATH}buffer-pricing-uk/">Buffer</a>, <a href="${BASICS_PATH}hootsuite-pricing-uk/">Hootsuite</a>, <a href="${BASICS_PATH}metricool-pricing-uk/">Metricool</a>, <a href="${BASICS_PATH}later-pricing-and-alternatives/">Later</a> and <a href="${BASICS_PATH}sprout-social-pricing-and-alternatives/">Sprout Social</a>.</p>
     </div>
   </section>
 
@@ -257,7 +263,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, photos, ti
     <div class="wrap split">
       <h2>When not to choose Kanosena</h2>
       <div class="say">
-      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, X, Telegram, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need ${list(notYet)} today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, X, Telegram, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need ${list(notYet)} today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
       <p>If we do sound right, ${allPlans ? 'pick from four plans by how many channels you need.' : 'there’s one plan.'} ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>

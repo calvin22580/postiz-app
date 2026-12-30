@@ -54,13 +54,14 @@ it('works out the pound prices from the list prices, with VAT', () => {
   expect(inPounds('$', 99)).toBe('£93');
   expect(inPounds('£', 59)).toBe('£71');
   expect(inPounds('€', 20)).toBe('£20');
+  expect(inPounds('€', 20, 1)).toBe('£17');
   const pounds = (tool: string, covers: string, when: 'monthly' | 'yearly') => {
     const row = prices.find((p) => p.tool.startsWith(tool) && p.covers.startsWith(covers))!;
-    return Number(inPounds((when === 'yearly' && row.yearlyCurrency) || row.currency, row[when]!).slice(1));
+    return Number(inPounds((when === 'yearly' && row.yearlyCurrency) || row.currency, row[when]!, row.vat).slice(1));
   };
   // What the page says in words: Buffer least for two accounts, and less than our £29 for five.
   const others = [pounds('Later', '1', 'yearly'), pounds('Metricool', 'Up', 'yearly')];
-  for (const covers of ['2', '3']) expect(pounds('Buffer', covers, 'yearly')).toBeLessThan(Math.min(...others));
+  expect(pounds('Buffer', '2', 'yearly')).toBeLessThan(Math.min(...others));
   expect(Math.max(...others)).toBeLessThan(pounds('Buffer', '5', 'yearly'));
   expect(pounds('Buffer', '5', 'monthly')).toBeLessThan(29);
   expect(pounds('Hootsuite', '5', 'yearly')).toBeGreaterThan(29);

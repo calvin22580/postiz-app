@@ -13,6 +13,8 @@
 //   `access` in build-pages.mjs.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 
+import { platforms } from './company.mjs';
+
 export const BASICS_PATH = '/guides/';
 export const BASICS_CHECKED = '21/12/2026';
 export const SCHEDULE_CHECKED = '24/12/2026';
@@ -22,6 +24,8 @@ export const SCHEDULE_PATH = BASICS_PATH + 'schedule-facebook-and-instagram-post
 export const TIMES_PATH = BASICS_PATH + 'best-time-to-post-uk/';
 export const AWARENESS_PATH = BASICS_PATH + 'uk-awareness-days/';
 export const CALENDAR_FILE = 'uk-social-media-dates-2027';
+// Telegram joins the lists of accounts in the guides once new accounts can connect it.
+export const TELEGRAM = platforms.some((p) => p.icon === 'telegram' && !p.limitedAccess) ? ' Telegram,' : '';
 
 // Cards on the guides hub, in this order.
 export const basics = [

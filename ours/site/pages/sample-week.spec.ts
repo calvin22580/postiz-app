@@ -175,23 +175,6 @@ it('connects a channel before composing the first post in the app', () => {
   }
 });
 
-// Labels the app learns before their pages are on the website, because the app
-// goes live first. Whoever adds a page takes its label off this list.
-const COMING = [
-  'guide-buffer-pricing-uk',
-  'guide-hootsuite-pricing-uk',
-  'guide-metricool-pricing-uk',
-  'guide-later-pricing-and-alternatives',
-  'guide-sprout-social-pricing-and-alternatives',
-  'guide-buffer-vs-hootsuite',
-  'guide-canva-content-planner',
-  'guide-post-to-all-social-media-at-once',
-  'guide-post-to-facebook-and-instagram-together',
-  'guide-schedule-instagram-stories',
-  'guide-social-media-planner-template',
-  'guide-social-media-tool-price-calculator',
-];
-
 it('says on every trial button which page it is on, with a label the app knows', () => {
   const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path) && !path.startsWith('start/')).map((path) => {
     const links = Array.from(html(read(path)).querySelectorAll('a[href*="/auth/trial"]'), (link) => link.getAttribute('href')!);
@@ -199,8 +182,8 @@ it('says on every trial button which page it is on, with a label the app knows',
     expect(links[0], path).toContain(TRIAL_URL + '?from=');
     return links[0].split('?from=')[1];
   });
-  // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
-  expect([...labels, ...COMING].sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  // one for each page (adverts.spec.ts checks the adverts' own)
+  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {

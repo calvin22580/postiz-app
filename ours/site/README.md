@@ -213,7 +213,9 @@ for the sentence about its API on `/connected-accounts/`.
 The names beside the trial buttons and in the comparison guides (“New accounts can’t
 connect …”) come from `LOOKED_FOR` in `company.mjs`, and each goes once new customers
 can connect it. The accounts new customers *can* connect are still typed by hand in
-`compare.mjs`, so change those too. `/start/chatgpt/` has its own words.
+`compare.mjs`, several files in `pages/buyers/`, `adverts.mjs`, `home.html` and the
+dentists' guide in `trades.mjs`, so change those too: search `pages/` for “Telegram”.
+`/start/chatgpt/` has its own words.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
@@ -373,6 +375,25 @@ from each list price and HMRC's monthly rate at the top of the file. Every claim
 about another company needs a source on its page. Check them all every three
 months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
 compare us with Postiz here (FORK_RULES.md, branding).
+
+Twelve more are for people choosing a tool, one file each in `pages/buyers/`,
+listed in `pages/buyers.mjs`: what Buffer, Hootsuite, Metricool, Later and Sprout
+Social cost in pounds, two compared, Canva's planner, posting everywhere at once,
+stories, a planner spreadsheet and a price calculator. The rules at the top of
+`pages/compare.mjs` apply to them too.
+
+- Each pricing guide exports `quotes`, and the **price calculator** takes its
+  sums from those, so a price is changed in one place. `public/tool-prices.js`
+  works out the visitor's own size in the browser and sends nothing.
+- `vat: 1` or `addsVat: false` marks a tool that doesn't add VAT for UK customers.
+  Metricool is the only one. Look again on 01/04/2027, when HMRC expects overseas
+  suppliers to start charging it.
+- Hootsuite shows UK visitors pounds, but we can only open its dollar page, so
+  its pound prices come from other UK sites, named on the page. Check those first.
+- The **planner spreadsheet** is made by `render-planner-template.py`, run by
+  hand. Run it again when the calendar's dates change, and each autumn.
+- The guides for trades still hidden from Google are in `steps` in
+  `pages/professions.mjs`.
 
 `/guides/` itself redirects to the hub (`public/_redirects`).
 

@@ -439,3 +439,17 @@ ol.shown li{padding-bottom:0}
   .split .sign p:first-child{font-size:44px}
   .split .sign p:nth-of-type(2){font-size:28px}
 }
+
+/* the price calculator: a count for each network, and the bars it draws */
+.checker.prices{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.counts{display:grid;gap:8px}
+.counts label{justify-content:space-between}
+.checker select{appearance:none;min-height:44px;padding:0 34px 0 14px;border:1px solid var(--k-ink);border-radius:10px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23121212' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") right 12px center no-repeat;font:inherit;font-size:16px;color:var(--k-ink)}
+.prices .bars{position:sticky;top:20px}
+.prices .bars[hidden]{display:none}
+.split .prices .bars p{margin-top:16px;color:var(--muted)}
+.split .prices .bars p:empty{display:none}
+@media (max-width:900px){
+  .checker.prices{grid-template-columns:minmax(0,1fr)}
+  .prices .bars{position:static}
+}
