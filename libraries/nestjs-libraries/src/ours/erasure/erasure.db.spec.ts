@@ -23,9 +23,7 @@ const onThisMachine = (value?: string) => {
 };
 
 describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on PostgreSQL', () => {
-  const org = randomUUID();
-  const other = randomUUID();
-  const more: string[] = [];
+  const owners: string[] = [];
   const before = { ...process.env };
   let folder: string;
   let db: PrismaClient;
@@ -36,11 +34,17 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
   // a folder can't be removed as a file, whoever runs the tests
   const stuck = (name: string) => mkdirSync(join(folder, name));
   const file = (name: string) => writeFileSync(join(folder, name), 'x');
-  const waiting = async () =>
+  // each test has its own businesses
+  const owner = () => {
+    const id = randomUUID();
+    owners.push(id);
+    return id;
+  };
+  const waiting = async (org: string) =>
     (await db.oursFileRemoval.findMany({ where: { organizationId: org }, orderBy: { createdAt: 'asc' } })).map((row) => row.path);
   // a later sweep: the last try was long ago
   const sweep = async () => {
-    await db.oursFileRemoval.updateMany({ where: { organizationId: { in: [org, other, ...more] } }, data: { triedAt: new Date(0) } });
+    await db.oursFileRemoval.updateMany({ where: { organizationId: { in: owners } }, data: { triedAt: new Date(0) } });
     await service.sweepFiles();
   };
   const business = async (id: string) => {
@@ -62,21 +66,22 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
   });
 
   afterAll(async () => {
-    const both = { organizationId: { in: [org, other, ...more] } };
-    await db.oursFileRemoval.deleteMany({ where: both });
-    await db.sets.deleteMany({ where: both });
-    await db.media.deleteMany({ where: both });
-    await db.oursPhoto.deleteMany({ where: both });
-    await db.post.deleteMany({ where: both });
-    await db.integration.deleteMany({ where: both });
-    await db.oursErasure.deleteMany({ where: both });
-    await db.organization.deleteMany({ where: { id: { in: [org, other, ...more] } } });
+    const theirs = { organizationId: { in: owners } };
+    await db.oursFileRemoval.deleteMany({ where: theirs });
+    await db.sets.deleteMany({ where: theirs });
+    await db.media.deleteMany({ where: theirs });
+    await db.oursPhoto.deleteMany({ where: theirs });
+    await db.post.deleteMany({ where: theirs });
+    await db.integration.deleteMany({ where: theirs });
+    await db.oursErasure.deleteMany({ where: theirs });
+    await db.organization.deleteMany({ where: { id: { in: owners } } });
     await db.$disconnect();
     rmSync(folder, { recursive: true });
     process.env = before;
   });
 
   it('removes a deleted photo’s file later when storage fails, listing it once', async () => {
+    const org = owner();
     stuck('photo.jpg');
     file('fine.jpg');
     await photos.remove(org, address('photo.jpg'));
@@ -84,20 +89,21 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
     await photos.remove(org, address('fine.jpg'));
     await photos.remove(org, address('already-gone.jpg'));
     await photos.remove(org, null);
-    expect(await waiting()).toEqual([address('photo.jpg')]);
+    expect(await waiting(org)).toEqual([address('photo.jpg')]);
     expect(existsSync(join(folder, 'fine.jpg'))).toBe(false);
 
     await sweep();
-    expect(await waiting()).toEqual([address('photo.jpg')]);
+    expect(await waiting(org)).toEqual([address('photo.jpg')]);
 
     rmdirSync(join(folder, 'photo.jpg'));
     file('photo.jpg');
     await sweep();
-    expect(await waiting()).toEqual([]);
+    expect(await waiting(org)).toEqual([]);
     expect(existsSync(join(folder, 'photo.jpg'))).toBe(false);
   });
 
   it('leaves a file that anything still points at, in its own business or another', async () => {
+    const [org, other] = [owner(), owner()];
     for (const id of [org, other]) await business(id);
     // the bucket's older address of the same file
     await db.media.create({ data: { organizationId: org, name: 'x', path: 'https://old.example.test/library.png' } });
@@ -121,14 +127,13 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
     }
     await sweep();
     // kept on the list, so they go once nothing uses them
-    expect((await waiting()).sort()).toEqual(used.map(address).sort());
+    expect((await waiting(org)).sort()).toEqual(used.map(address).sort());
     expect(used.filter((name) => !existsSync(join(folder, name)))).toEqual([]);
     expect(unused.filter((name) => existsSync(join(folder, name)))).toEqual([]);
   });
 
   it('removes a closed business’s files once storage is back and nobody else shows them', async () => {
-    const [closed, reader] = [randomUUID(), randomUUID()];
-    more.push(closed, reader);
+    const [closed, reader] = [owner(), owner()];
     for (const id of [closed, reader]) await business(id);
     for (const name of ['theirs.png', 'article.png', 'in-a-set.png']) {
       await db.media.create({ data: { organizationId: closed, name, path: address(name) } });
@@ -168,6 +173,7 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
   });
 
   it('never fails the caller when the file can’t be written down either', async () => {
+    const org = owner();
     stuck('lost.jpg');
     const down = new PhotoStorage(new ErasureService({ fileNotRemoved: async () => Promise.reject(new Error('database down')) } as never));
     await expect(down.remove(org, address('lost.jpg'))).resolves.toBeUndefined();

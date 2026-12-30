@@ -1907,8 +1907,9 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   Before each try we look for the file's name in every business's media, photos,
   posts, saved sets, channel pictures, captions and clips. One that is used stays,
   marked `inUse`, and goes once nothing uses it.
-  The log says how many are left and since when. If the app stops between
-  deleting a photo's row and its file, the file isn't listed.
+  The log says how many couldn't be removed (not the ones in use) and since
+  when. If the app stops between deleting a photo's row and its file, the file
+  isn't listed.
 
 | Variable | Default | Meaning |
 |---|---|---|
