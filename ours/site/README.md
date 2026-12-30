@@ -432,7 +432,7 @@ is built too, for the second ChatGPT advert (label `ad-chatgpt-b`).
   keeps its longer page. Build everything with `--photos on --list on`.
 - Each page has an example for every trade in `advertJobs`
   (`pages/photo-story.mjs`), and follows the one picked. A new trade needs its
-  own number in the two lists in `public/advert.css`; a test checks.
+  own number in the two lists in `public/start.css`; a test checks.
 - An advert for one trade opens on its example with `?for=` and the trade's
   name, such as `/start/facebook/?for=salons` or `?for=guest%20houses`
   (`public/start-trade.js`). A name it doesn't know opens on the first.

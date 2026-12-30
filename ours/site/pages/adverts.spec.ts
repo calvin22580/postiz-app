@@ -224,13 +224,20 @@ describe('with photos on', () => {
     const trades = [...html.querySelectorAll<HTMLInputElement>('[name=job]')].map(({ value }) => value);
     expect(trades).toEqual(advertJobs.map(({ word }: { word: string }) => word));
     expect(html.querySelectorAll('.for')).toHaveLength(trades.length);
-    // advert.css has one line for each trade
-    const css = readFileSync(join(photos, 'advert.css'), 'utf8');
+    // start.css has one line for each trade
+    const css = readFileSync(join(photos, 'start.css'), 'utf8');
     expect(css).toContain(`label:nth-of-type(${trades.length}) :checked) .for:nth-child(${trades.length})`);
     for (const el of html.querySelectorAll('main a[href^="/"]:not([href$="/go"]), .hero img, main img')) {
       const file = (el.getAttribute('href') ?? el.getAttribute('src'))!.split('#')[0];
       expect(existsSync(join(photos, file.endsWith('/') ? file + 'index.html' : file)), file).toBe(true);
     }
+  });
+
+  it.each(Object.keys(labels))('loads nothing on /start/%s/ that an ad blocker stops for its name', (slug) => {
+    // EasyList blocks /advert.css and /adverts.css on every website, so the page would lose its layout
+    const files = [...page(slug).querySelectorAll('link[rel=stylesheet], script[src], img')].map((el) => (el.getAttribute('href') ?? el.getAttribute('src'))!);
+    expect(files.length).toBeGreaterThan(5);
+    expect(files.filter((file) => /(?:^|[/_-])(?:ads?|adverts?|advertis\w*|banners?|sponsor\w*)(?=[./_-])/i.test(file))).toEqual([]);
   });
 
   it('keeps to OpenAI’s rules, says it isn’t OpenAI’s, and says who reads the photos', () => {

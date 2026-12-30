@@ -12,7 +12,7 @@ const json = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 export const digest = (data) => createHash('sha256').update(data).digest('hex');
 
 const name = 'kanosena';
-const version = '0.1.6'; // Package version, independent of the MCP server and protocol.
+const version = '0.1.7'; // Package version, independent of the MCP server and protocol.
 const url = 'https://app.kanosena.com/api/connector';
 const remote = { type: 'streamable-http', url };
 const schema = 'https://agent-plugins.org/schemas/1.0.0/';
@@ -28,7 +28,7 @@ const manifest = {
   version,
   author,
   description:
-    'Write social posts, check your calendar and save drafts for review with Kanosena connector 2.0.0.',
+    'Write social posts, check your calendar and save drafts for review in Kanosena.',
   homepage: 'https://kanosena.com/ai-assistants/',
   license: 'AGPL-3.0-only',
 };
@@ -44,7 +44,7 @@ const listing = {
   shortDescription: 'Plan and draft social posts',
   // The public listing in both directories. Claude allows 2,000 characters.
   longDescription: [
-    'Kanosena is a social media calendar for small businesses. Connect it to ask for a post in plain English, check what is already planned and save a draft for your review. You check every word and schedule it yourself in Kanosena.',
+    'Kanosena is a social media calendar for small businesses. Connect it to ask for a post in plain English, check what is already planned and save a draft for your review. You check each draft and schedule it yourself in Kanosena.',
     'With the connection you can:',
     [
       '- See which channels are connected and the rules for each one.',
@@ -55,7 +55,7 @@ const listing = {
     ].join('\n'),
     'You choose the access when you sign in. With no ticks the connection is read-only. Saving drafts needs its own tick. Importing media from a public link and permanently deleting waiting drafts are optional extras, each with a separate tick. Anyone with the link can view an imported copy. Deleting covers waiting drafts saved by any assistant and cannot be undone.',
     'The assistant cannot approve, schedule or publish a post, change a scheduled post or connect a channel. A draft waits in your calendar until someone in your team opens it, checks it and schedules it.',
-    'Before you connect: you need a Kanosena account. Saving also needs a connected channel and an active Kanosena plan. Even a read-only connection lets the assistant and its provider see unpublished posts, channels, media links and your business profile, including contact details and writing preferences. When a draft is saved, its attachment links may be fetched to check them. You can disconnect at any time under AI assistants in Kanosena. That stops new access. The assistant may keep what it has already received.',
+    'Before you connect: you need a Kanosena account. Saving also needs a connected channel and an active Kanosena plan. Plans aren’t currently available in the EU, Iceland, Liechtenstein or Norway. Even a read-only connection lets the assistant and its provider see unpublished posts, channels, media links and your business profile, including contact details and writing preferences. When a draft is saved, its attachment links may be fetched to check them. You can disconnect at any time under AI assistants in Kanosena. That stops new access. The assistant may keep what it has already received.',
   ].join('\n\n'),
   developerName: author.name,
   category: 'Productivity',
@@ -88,7 +88,7 @@ const openAI = {
   publication: {
     release_notes:
       version +
-      ' is the first public release. It reads your channels, calendar, media library and shared business profile, and saves the drafts you confirm for review in Kanosena. Importing media and deleting waiting drafts each need a separate tick. It cannot approve, schedule or publish a post. Uses Kanosena connector 2.0.0.',
+      ' is the first public release. It reads your channels, calendar, media library and shared business profile, and saves the drafts you confirm for review in Kanosena. Importing media and deleting waiting drafts each need a separate tick. It cannot approve, schedule or publish a post.',
   },
 };
 const auth = {
