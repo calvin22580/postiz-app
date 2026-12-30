@@ -213,7 +213,9 @@ for the sentence about its API on `/connected-accounts/`.
 The names beside the trial buttons and in the comparison guides (“New accounts can’t
 connect …”) come from `LOOKED_FOR` in `company.mjs`, and each goes once new customers
 can connect it. The accounts new customers *can* connect are still typed by hand in
-`compare.mjs`, so change those too. `/start/chatgpt/` has its own words.
+`compare.mjs`, several files in `pages/buyers/`, `adverts.mjs`, `home.html` and the
+dentists' guide in `trades.mjs`, so change those too: search `pages/` for “Telegram”.
+`/start/chatgpt/` has its own words.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
@@ -317,29 +319,81 @@ no build step:
 
 ## Free guides for any trade (`/guides/`)
 
-Three guides aimed at searches UK owners make before they look for a tool
-(picked from OpenSEO data and live Google results, 21/12/2026). Words live in
-`pages/basics.mjs`.
+Guides aimed at searches UK owners make before they look for a tool
+(picked from OpenSEO data and live Google results, 21/12 and 24/12/2026). Words
+live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs`,
+`reviews.mjs` and `awareness.mjs` beside it.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`
   spreadsheet. The address has no year in it, so keep it and replace the dates
   each autumn. Check every date against the sources linked on the page.
+- **UK awareness days** (`/guides/uk-awareness-days/`, words in
+  `pages/awareness.mjs`): one list feeds the page and its two files, the same way.
+  A date goes in only when its organiser gives it, and its name links to that
+  page. Lists on other sites are often wrong. Days with no 2027 date yet are in
+  `waiting`: look again in February and June, and move them up. Replace the
+  whole list each autumn.
 - **How to schedule Facebook and Instagram posts**: Meta's own free tools,
   then where Kanosena fits. Meta changes its menus and limits often, so check
   the steps every few months.
 - **Best time to post in the UK**: other companies' published studies, named
   and linked. We have no timing data of our own, so don't imply that we do.
 
-Update `BASICS_CHECKED` and `lastModified()` when the facts are checked again.
+- **When UK customers search for each trade**: our own sums from Google Ads'
+  monthly estimates, in `pages/searches.mjs`, which says how they were made.
+  Redo them once a year. Print only the rounded sums, never the raw monthly
+  figures and never as a download of them: our supplier's terms don't allow
+  its data to be passed on. The trade guides quote the same searches, so
+  keep the two in step.
+- **How to see your scheduled posts**, **How to set up a Facebook Page** and the
+  three in `pages/facebook.mjs` (linking Instagram, who has access, changing the
+  name or deleting a Page): Meta's menus again, so check the steps every few
+  months. `facebook.com/help` doesn't let robots read it, so these rest on named
+  guides that say when they checked it.
+- **Google review link**, **Replying to Google reviews** and **QR codes**
+  (`pages/reviews.mjs`): the steps and rules are from Google's help pages and the
+  CMA. Kanosena doesn't read reviews or post to Google, and the pages say so.
+  `public/qr-code.js` draws the code and the sign in the browser and sends
+  nothing. `public/qrcode-generator.js` is version 2.0.4 of that npm package (MIT
+  licence, kept in the file), unchanged, so don't edit it.
+- **Instagram and Facebook picture sizes**: the free templates are drawn by
+  `render-size-templates.mjs`. Run it by hand when a size changes, the same way
+  as the share cards. **Instagram safe zones** uses the same templates, one more
+  for adverts and `public/safe-zone.js`, which lays them over a visitor's own
+  picture in the browser and never uploads it. Meta publishes figures for
+  adverts only.
 
-Three comparison guides sit beside them (words in `pages/compare.mjs`,
-22/12/2026): free schedulers, Hootsuite and Buffer alternatives with UK prices,
-and what social media management costs in the UK. Pound prices are worked out
+Update `BASICS_CHECKED`, `SCHEDULE_CHECKED`, `TIMES_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED`, `REVIEWS_CHECKED` or `AWARENESS_CHECKED`, and `lastModified()`, when the
+facts are checked again.
+
+Four comparison guides sit beside them (words in `pages/compare.mjs`): free
+schedulers, Hootsuite and Buffer alternatives with UK prices, what social media
+management costs in the UK, and what AI tools that write posts cost
+(`AI_TOOLS_CHECKED`; it says plainly that Kanosena doesn't write them). Pound prices are worked out
 from each list price and HMRC's monthly rate at the top of the file. Every claim
 about another company needs a source on its page. Check them all every three
 months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
 compare us with Postiz here (FORK_RULES.md, branding).
+
+Twelve more are for people choosing a tool, one file each in `pages/buyers/`,
+listed in `pages/buyers.mjs`: what Buffer, Hootsuite, Metricool, Later and Sprout
+Social cost in pounds, two compared, Canva's planner, posting everywhere at once,
+stories, a planner spreadsheet and a price calculator. The rules at the top of
+`pages/compare.mjs` apply to them too.
+
+- Each pricing guide exports `quotes`, and the **price calculator** takes its
+  sums from those, so a price is changed in one place. `public/tool-prices.js`
+  works out the visitor's own size in the browser and sends nothing.
+- `vat: 1` or `addsVat: false` marks a tool that doesn't add VAT for UK customers.
+  Metricool is the only one. Look again on 01/04/2027, when HMRC expects overseas
+  suppliers to start charging it.
+- Hootsuite shows UK visitors pounds, but we can only open its dollar page, so
+  its pound prices come from other UK sites, named on the page. Check those first.
+- The **planner spreadsheet** is made by `render-planner-template.py`, run by
+  hand. Run it again when the calendar's dates change, and each autumn.
+- The guides for trades still hidden from Google are in `steps` in
+  `pages/professions.mjs`.
 
 `/guides/` itself redirects to the hub (`public/_redirects`).
 
@@ -378,7 +432,7 @@ is built too, for the second ChatGPT advert (label `ad-chatgpt-b`).
   keeps its longer page. Build everything with `--photos on --list on`.
 - Each page has an example for every trade in `advertJobs`
   (`pages/photo-story.mjs`), and follows the one picked. A new trade needs its
-  own number in the two lists in `public/advert.css`; a test checks.
+  own number in the two lists in `public/start.css`; a test checks.
 - An advert for one trade opens on its example with `?for=` and the trade's
   name, such as `/start/facebook/?for=salons` or `?for=guest%20houses`
   (`public/start-trade.js`). A name it doesn't know opens on the first.

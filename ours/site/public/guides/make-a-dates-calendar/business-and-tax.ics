@@ -1,0 +1,148 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Business and tax (UK dates)
+BEGIN:VEVENT
+UID:uk-dates-2027-self-assessment-deadline@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270131
+DTEND;VALUE=DATE:20270201
+SUMMARY:Self Assessment deadline
+DESCRIPTION:Date from https://www.gov.uk/self-assessment-tax-returns/deadli
+ nes
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-apprenticeship-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270208
+DTEND;VALUE=DATE:20270215
+SUMMARY:National Apprenticeship Week (England)
+DESCRIPTION:Date from https://amazingapprenticeships.com/naw/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-scottish-apprenticeship-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270306
+SUMMARY:Scottish Apprenticeship Week (Scotland)
+DESCRIPTION:Date from https://www.apprenticeships.scot/events/scottish-appr
+ enticeship-week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-english-tourism-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270322
+SUMMARY:English Tourism Week (England)
+DESCRIPTION:Date from https://www.visitbritain.org/working-us/english-touri
+ sm-week
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-new-tax-year@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270406
+DTEND;VALUE=DATE:20270407
+SUMMARY:New tax year
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-day-for-safety-and-health-at-work@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270428
+DTEND;VALUE=DATE:20270429
+SUMMARY:World Day for Safety and Health at Work
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-learning-at-work-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270517
+DTEND;VALUE=DATE:20270524
+SUMMARY:Learning at Work Week
+DESCRIPTION:Date from https://www.learningatworkweek.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-independent-bookshop-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270612
+DTEND;VALUE=DATE:20270620
+SUMMARY:Independent Bookshop Week
+DESCRIPTION:Date from https://www.booksellers.org.uk/Campaigns/independentb
+ ookshopweek
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-micro-small-and-medium-sized-enterprises-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270627
+DTEND;VALUE=DATE:20270628
+SUMMARY:Micro-\, Small and Medium-sized Enterprises Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-second-self-assessment-payment@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270731
+DTEND;VALUE=DATE:20270801
+SUMMARY:Second Self Assessment payment
+DESCRIPTION:Date from https://www.gov.uk/self-assessment-tax-returns/deadli
+ nes
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-tourism-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270927
+DTEND;VALUE=DATE:20270928
+SUMMARY:World Tourism Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-register-for-self-assessment@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271005
+DTEND;VALUE=DATE:20271006
+SUMMARY:Register for Self Assessment
+DESCRIPTION:Date from https://www.gov.uk/self-assessment-tax-returns/deadli
+ nes
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-black-friday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271126
+DTEND;VALUE=DATE:20271127
+SUMMARY:Black Friday
+DESCRIPTION:How it’s set: Day after the fourth Thursday in November
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-cyber-monday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271129
+DTEND;VALUE=DATE:20271130
+SUMMARY:Cyber Monday
+DESCRIPTION:How it’s set: Monday after Black Friday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-small-business-saturday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271204
+DTEND;VALUE=DATE:20271205
+SUMMARY:Small Business Saturday
+DESCRIPTION:Date from https://smallbusinesssaturdayuk.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

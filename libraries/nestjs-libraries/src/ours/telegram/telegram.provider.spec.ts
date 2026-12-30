@@ -421,8 +421,9 @@ describe('Telegram limits, checked as a post is scheduled', () => {
     );
   });
 
-  it('leaves out the addresses of links when only they make a post too long', async () => {
+  it('leaves out the addresses of links, and then the dashes of lists, when only they make a post too long', async () => {
     const post = (letters: number) => `<p>${'a'.repeat(letters)} <a href="https://example.com">menu</a></p>`;
+    const list = (letters: number) => `<p>${'a'.repeat(letters)}</p><ul><li><p>Rye</p></li><li><p>Bun</p></li></ul>`;
     bot.sendPhoto.mockResolvedValue({ message_id: 9 });
     const caption = async (content: string) => {
       const message = stripHtmlValidation(provider.editor, content, true);
@@ -433,6 +434,10 @@ describe('Telegram limits, checked as a post is scheduled', () => {
     expect(await caption(post(1019))).toMatch(/a menu$/);
     expect(await check({ content: post(1019), image: [photo] })).toBe(true);
     expect(await check({ content: post(1020), image: [photo] })).toContain('this post has 1,025');
+    expect(await caption(list(1012))).toMatch(/a\n- Rye\n- Bun$/);
+    expect(await caption(list(1016))).toMatch(/a\nRye\nBun$/);
+    expect(await check({ content: list(1016), image: [photo] })).toBe(true);
+    expect(await check({ content: list(1017), image: [photo] })).toContain('this post has 1,025');
   });
 
   // the check that the editor, the public API and the assistants all make
@@ -547,6 +552,7 @@ describe('The words of a post, as Telegram reads them', () => {
     ['a bold link', '<p><a href="https://bakery.example"><strong>Book</strong></a></p>', '<strong>Book</strong> (https://bakery.example)'],
     ['an email address', '<p><a href="mailto:sam@bakery.example">sam@bakery.example</a></p>', 'sam@bakery.example'],
     ['quote marks in an address', '<p><a href="https://b.example/?q=&quot;rye&quot;" target="_blank">Rye</a> &amp; <a target="_blank" href="https://b.example/?a=&quot;b">more</a></p>', 'Rye (https://b.example/?q=%22rye%22) &amp; more (https://b.example/?a=%22b)'],
+    ['a very long address', `<p><a href="https://b.example/?${'x'.repeat(4000)}">Rye</a></p>`, `Rye (https://b.example/?${'x'.repeat(4000)})`],
     ['a link within a page', '<p><a href="#top">Top</a></p>', 'Top'],
   ])('writes out %s', (_, content, sent) => {
     expect(words(content)).toBe(sent);
@@ -600,11 +606,29 @@ describe('Telegram, when it does not take a post', () => {
     expect(sent).toMatchObject({ postId: '9', releaseURL: 'https://t.me/c/7/9' });
     expect(bot.sendMessage.mock.calls.map(([chat, text]) => [chat, text])).toEqual([['-4001', 'Hello'], ['-1007', 'Hello']]);
     bot.sendMessage.mockReset().mockRejectedValue(upgraded);
-    await expect(provider.comment('-4001', '9', undefined, '-4001', details, {} as any)).rejects.toMatchObject({ type: 'bad_body' });
+    await expect(provider.comment('-4001', '8', undefined, '-4001', details, {} as any)).rejects.toMatchObject({ type: 'bad_body' });
     expect(bot.sendMessage).toHaveBeenCalledTimes(2);
     // the new group may have another message with that number
-    expect(bot.sendMessage.mock.calls.map(([, , options]) => options.reply_to_message_id)).toEqual([9, undefined]);
+    expect(bot.sendMessage.mock.calls.map(([, , options]) => options.reply_to_message_id)).toEqual([8, undefined]);
     expect(store.get('telegramMoved:-4001')).toBe('-1007');
+  });
+
+  it('puts a reply under a post that the new group has', async () => {
+    const replies = () => bot.sendMessage.mock.calls.map(([chat, , options]) => [chat, options.reply_to_message_id]);
+    bot.sendMessage.mockImplementation(async (chat: string) => {
+      if (chat === '-4002') throw upgraded;
+      return { message_id: 20 + bot.sendMessage.mock.calls.length };
+    });
+    const [post] = await provider.post('-4002', '-4002', details);
+    const [first] = await provider.comment('-4002', post.postId, undefined, '-4002', details, {} as any);
+    await provider.comment('-4002', post.postId, first.postId, '-4002', details, {} as any);
+    expect([post.postId, first.postId]).toEqual(['22', '24']);
+    expect(replies().filter(([chat]) => chat === '-1007')).toEqual([['-1007', undefined], ['-1007', 22], ['-1007', 24]]);
+    // and still goes out, on its own, when nobody can say
+    bot.sendMessage.mockClear();
+    redis.get.mockRejectedValueOnce(new Error('down'));
+    await provider.comment('-4002', post.postId, undefined, '-4002', details, {} as any);
+    expect(replies()).toEqual([['-4002', 22], ['-1007', undefined]]);
   });
 });
 
