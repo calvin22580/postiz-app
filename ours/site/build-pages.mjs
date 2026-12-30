@@ -75,8 +75,8 @@ const lastModified = (path) => ({
   [HUB_PATH + 'therapists-and-counsellors/']: '2026-12-30',
   [HUB_PATH + 'audiologists/']: '2026-12-30',
   [`${HUB_PATH}dental-practices/`]: '2026-12-30',
-  [AI_PATH]: '2026-12-28',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
+  [AI_PATH]: '2026-12-30',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-30'])),
   [HUB_PATH]: '2026-12-30',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
   ...Object.fromEntries([...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides, ...freeTools].map(h => [h.path, '2026-12-30'])),
@@ -86,9 +86,9 @@ const lastModified = (path) => ({
   ...Object.fromEntries([...comparisons, ...buyerGuides].map(c => [c.path, '2026-12-30'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-30',
-  [PRIVACY_PATH]: '2026-12-29',
-  [TERMS_PATH]: '2026-12-29',
-  [DELETION_PATH]: '2026-12-29',
+  [PRIVACY_PATH]: '2026-12-30',
+  [TERMS_PATH]: '2026-12-30',
+  [DELETION_PATH]: '2026-12-30',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
