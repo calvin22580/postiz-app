@@ -184,7 +184,7 @@ describe('the month', () => {
       expect(await check(post('2027-01-21T09:00:00', { every: 30 }))).toBe('fine');
       expect(await check(post('2027-01-21T09:00:00'))).toBe('fine');
       waiting = rows(5, '2029-06-10T09:00:00Z');
-      expect(await check(post('2027-01-21T09:00:00', { every: 30 }))).toBe(repeat('June', '1 X post', 0));
+      expect(await check(post('2027-01-21T09:00:00', { every: 30 }))).toBe(repeat('June 2029', '1 X post', 0));
     });
 
     it('beside other posts that repeat', async () => {
@@ -198,6 +198,26 @@ describe('the month', () => {
       waiting.push(row('mine', '2027-01-16T09:00:00Z', { intervalInDays: 2 }));
       expect(await check(post('2027-01-16T09:00:00', { id: 'mine', every: 2 }))).toBe('fine');
       expect(await check(post('2027-01-16T09:00:00', { id: 'mine', moved: true, every: 2 }))).toBe('fine');
+    });
+
+    it('beside one that starts to repeat more than a year later', async () => {
+      // from 20 June 2028, four dates in most months and five in a few
+      monthly = 8;
+      waiting = [row('later', '2028-06-20T09:00:00Z', { intervalInDays: 7 })];
+      expect(await check(post('2027-01-21T09:00:00', { every: 7 }))).toBe(repeat('August 2028', '5 X posts', 3));
+      expect(await check(post('2027-01-21T09:00:00', { every: 14 }))).toBe('fine');
+      expect(await check(post('2027-01-21T09:00:00'))).toBe('fine');
+      // its very first month
+      waiting = rows(1, '2028-06-02T09:00:00Z').concat(row('later', '2028-06-01T09:00:00Z', { intervalInDays: 5 }));
+      expect(await check(post('2027-01-21T09:00:00', { every: 14 }))).toBe(repeat('June 2028', '2 X posts', 1));
+    });
+
+    it('with sixty look-ups at most', async () => {
+      waiting = Array.from({ length: 90 }, (_, i) => row(`${i}`, `${2028 + i}-06-20T09:00:00Z`, { intervalInDays: 400 }));
+      const sentIn = vi.spyOn((service as any)._repository, 'sent');
+      expect(await check(post('2027-01-21T09:00:00', { every: 30 }))).toBe('fine');
+      expect(sentIn.mock.calls.length).toBeLessThanOrEqual(60);
+      sentIn.mockRestore();
     });
 
     it('and keeps its later dates free when a post is added after it', async () => {

@@ -507,7 +507,7 @@ are hidden, the backend refuses to create a new OAuth app
 
 <!-- OURS (2026-12-15): private connector 2 and plugin migration. -->
 
-[Private packages 0.1.6](assistant-distribution/README.md) require connector 2.0.0
+[Private packages 0.1.7](assistant-distribution/README.md) require connector 2.0.0
 for connected use. A package version or installed name does not establish access.
 Check the server, skill and fresh tool list together. If the save tool is missing,
 use supplied facts to leave a complete post in chat. Never try an older tool or
@@ -589,9 +589,8 @@ The connector lives in
   allow permanent draft deletion and public media import independently
   where available. Neither is needed for saving. Import contacts the source
   and creates a copy anyone with the link can see. Adjustment can replace it.
-  Even without import, saving can fetch media URLs during validation and
-  send eligible links and the business ID to a shortening service when enabled.
-  Redirects may persist even if a save fails. The starter uses `shortLink: false`.
+  Even without import, saving can fetch media URLs during validation. It never
+  shortens links: no shortening service is set up, so the tool has no such field.
   The writer can stop a running workflow with the saved post ID. It starts
   no publishing workflow.
   “Read business profile” returns checked facts with sources and style notes
@@ -642,7 +641,8 @@ The connector lives in
   remove a waiting draft saved by any assistant in this business, including
   past connections and replies. The words, links to media, settings,
   comments and any failed-send records are erased and an empty row stays.
-  Media files and shortened links remain, and backups keep older copies until
+  Media files remain, as do redirects an earlier version made on a server with
+  a link shortener (hosted Kanosena has none), and backups keep older copies until
   they expire. The transaction checks that each row is still an unchanged
   draft at the write. It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
@@ -1878,7 +1878,14 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   its stored picture is removed from storage (unless another channel or the
   media library still uses the same file), its provider settings are emptied, and its posts
   (upstream deletes them with the channel) lose their links on the platform
-  and their results. Connecting the same account again makes a fresh channel.
+  and their results. The log of its failed posts goes, and so do the notices in
+  the bell with a link to one of its posts or with its name (since 29/12/2026;
+  a daily sweep also takes those of channels disconnected before then, once no
+  channel of that platform is connected). Some others wait for that as well:
+  with a name the channel had earlier, with an earlier link of a repeating post
+  that was saved again, or written while the channel was being erased. Notices
+  about a failed automation (we leave automations off) stay until the account
+  is deleted. Connecting the same account again makes a fresh channel.
   Only the login id is kept, as the md5 hash upstream itself keeps for deleted
   accounts, so upstream's free-trial check still recognises it. Channels
   erased before 11/12/2026 (which kept the name and account id) are erased
@@ -1890,6 +1897,7 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
 - When: straight after upstream's delete route answers (a global interceptor,
   no upstream edit), when the backend starts, and once a day. Each organisation
   and channel is erased once (`ours_erasure`) and a failed one is retried.
+  What is left of disconnected channels is looked for again every time.
 
 | Variable | Default | Meaning |
 |---|---|---|
