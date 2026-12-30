@@ -146,7 +146,7 @@ struct PostScreen: View {
     @ViewBuilder private func bar(_ post: PostGroup) -> some View {
         let kind = kind(post)
         Group {
-            if post.first.state == .failed, model.channel(post.channelId)?.needsConnecting == true {
+            if connectsFirst(post) {
                 Link("Connect \(model.kindName(kind)) on the website", destination: Site.channels).buttonStyle(.main)
             } else if post.first.state == .failed {
                 Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy))
@@ -171,13 +171,16 @@ struct PostScreen: View {
     /// The bar has something of its own to press, and these come after the post.
     private func hasMain(_ post: PostGroup) -> Bool { post.first.state == .failed || post.first.state == .draft && post.byAssistant }
 
+    /// Any time they choose would fail again until its channel is connected.
+    private func connectsFirst(_ post: PostGroup) -> Bool { post.first.state == .failed && model.channel(post.channelId)?.needsConnecting == true }
+
     @ViewBuilder private func changes(_ post: PostGroup) -> some View {
         if Draft(editing: post, business: "") != nil {
             Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true)).disabled(isOld)
         } else {
             Link(destination: Site.website) { Label("Edit on the website", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
         }
-        if !post.byAssistant, post.first.repeatsEveryDays == nil {
+        if !post.byAssistant, post.first.repeatsEveryDays == nil, !connectsFirst(post) {
             Button(post.first.state == .failed ? "Choose a new time" : "Move", systemImage: "calendar") { moving = true }.buttonStyle(.quiet(wide: true))
         }
     }

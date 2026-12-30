@@ -116,6 +116,8 @@ fun PostScreen(model: AppModel, group: String) {
                 }
                 val row = loaded.row(model, error)
                 val state = loaded.first.state
+                // any time they choose would fail again until it is connected
+                val connectsFirst = model.channel(loaded.integration)?.needsConnecting == true
 
                 Row(Modifier.semantics(mergeDescendants = true) { }) {
                     Note(Words.line(row, now, model.zone), when (state) {
@@ -157,7 +159,7 @@ fun PostScreen(model: AppModel, group: String) {
                     SoftButton(Words.SEE_RESULTS, wide, Icons.Results) { model.pages.clear(); model.tab = com.kanosena.app.Tab.Results }
                 } else {
                     if (loaded.hasMain) SoftButton(Words.EDIT, wide, Icons.Draft, enabled = !busy) { edit() }
-                    if (state == PostState.ERROR) { if (row.movable) SoftButton(Words.NEW_TIME, wide, Icons.Calendar, enabled = !busy) { asking = "again" } }
+                    if (state == PostState.ERROR) { if (row.movable && !connectsFirst) SoftButton(Words.NEW_TIME, wide, Icons.Calendar, enabled = !busy) { asking = "again" } }
                     else if (!loaded.isWaiting) SoftButton(Words.POST_NOW, wide, Icons.Send, enabled = !busy) { asking = "now" }
                 }
                 SoftButton(Words.DELETE, wide, Icons.Bin, danger = true, enabled = !busy) { asking = "delete" }
