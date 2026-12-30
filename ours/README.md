@@ -1878,7 +1878,14 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   its stored picture is removed from storage (unless another channel or the
   media library still uses the same file), its provider settings are emptied, and its posts
   (upstream deletes them with the channel) lose their links on the platform
-  and their results. Connecting the same account again makes a fresh channel.
+  and their results. The log of its failed posts goes, and so do the notices in
+  the bell with a link to one of its posts or with its name (since 29/12/2026;
+  a daily sweep also takes those of channels disconnected before then, once no
+  channel of that platform is connected). Some others wait for that as well:
+  with a name the channel had earlier, with an earlier link of a repeating post
+  that was saved again, or written while the channel was being erased. Notices
+  about a failed automation (we leave automations off) stay until the account
+  is deleted. Connecting the same account again makes a fresh channel.
   Only the login id is kept, as the md5 hash upstream itself keeps for deleted
   accounts, so upstream's free-trial check still recognises it. Channels
   erased before 11/12/2026 (which kept the name and account id) are erased
@@ -1890,6 +1897,7 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
 - When: straight after upstream's delete route answers (a global interceptor,
   no upstream edit), when the backend starts, and once a day. Each organisation
   and channel is erased once (`ours_erasure`) and a failed one is retried.
+  What is left of disconnected channels is looked for again every time.
 
 | Variable | Default | Meaning |
 |---|---|---|
