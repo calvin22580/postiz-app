@@ -9,6 +9,7 @@ import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/ant
 import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { lastDay } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import {
+  dateOfDay,
   drawingsNamed,
   Month,
   MonthCard,
@@ -407,7 +408,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
     const write = (step: string, more = '') =>
       ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
-    // its own post is held to the last day the note holds too
+    // the last day the note holds, which its own post never goes out after
     let trueUntil = '';
     const dated = (): MonthNewsInput =>
       trueUntil ? { ...input, facts: input.facts.map((f) => (f.id === input.news.id ? { ...f, trueUntil } : f)) } : input;
@@ -424,8 +425,13 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         return { doubts: [...(found?.doubts || []).filter((d) => d.problem !== NOT_CHECKED_NEWS), { key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: found?.outside || [] };
       }
     };
+    // the whole post is about the note, whichever facts each part of it lists
+    const tooLate = (own: Month): MonthProblem[] =>
+      own.ideas
+        .filter((idea) => trueUntil && dateOfDay(input.from, idea.day) > trueUntil)
+        .flatMap((idea) => idea.posts.map((p) => ({ key: pieceKey(idea, p.platform), problem: `goes out after ${trueUntil}, the last day the note holds`, hard: true })));
     // what one post does to the balance of a month isn't its problem
-    const broken = (own: Month) => monthProblems(own, dated()).filter((p) => p.hard && p.key !== 'month');
+    const broken = (own: Month) => [...monthProblems(own, input).filter((p) => p.hard && p.key !== 'month'), ...tooLate(own)];
 
     const first = await write('news');
     let own = newsMonth(first, input);

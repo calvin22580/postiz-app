@@ -1613,12 +1613,16 @@ describe('the owner’s news', () => {
     const back = answers([late, { problems: [] }, answer({}, { until: '2027-01-14' }), { problems: [] }]);
     expect(await new AnthropicMonthMaker(back.client).addNews(told)).toMatchObject({ idea: { id: 'n01', day: 8 }, trueUntil: '2027-01-14' });
     const { stream } = back;
-    expect(JSON.stringify(stream.mock.calls[2])).toContain(`uses ${news.id}, which is true only until 2027-01-14`);
+    expect(JSON.stringify(stream.mock.calls[2])).toContain('n01:facebook: goes out after 2027-01-14, the last day the note holds');
     // the check is told the day too
     expect(JSON.stringify(stream.mock.calls[1])).toContain('last-true-on=');
     // and one that is still too late the second time is left out
     const { client } = answers([late, { problems: [] }, late, { problems: [] }]);
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, trueUntil: '2027-01-14' });
+    // so is a caption that doesn't list the note, though its picture does
+    const unlisted = answer({ day: 11, posts: [{ platform: 'facebook', text: 'The van is in for its MOT.', factIds: [] }] }, { until: '2027-01-14' });
+    const quiet = answers([unlisted, { problems: [] }, unlisted, { problems: [] }]);
+    expect(await new AnthropicMonthMaker(quiet.client).addNews(told)).toMatchObject({ idea: null });
     // without a last day it stays where it was put
     const open = answers([answer({ day: 11 }), { problems: [] }]);
     expect((await new AnthropicMonthMaker(open.client).addNews(told)).idea?.day).toBe(11);
