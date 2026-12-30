@@ -62,17 +62,17 @@ const lastModified = (path) => ({
   [ACCOUNTS_PATH]: '2026-12-29',
   [UPDATES_PATH]: '2026-12-29',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', NO_PHOTOS.includes(t.slug) ? '2026-12-27' : '2026-12-29'])),
-  [AI_PATH]: '2026-12-28',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
+  [AI_PATH]: '2026-12-30',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-30'])),
   [HUB_PATH]: '2026-12-29',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
   '/guides/schedule-facebook-and-instagram-posts/': '2026-12-29',
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-29',
-  [PRIVACY_PATH]: '2026-12-29',
-  [TERMS_PATH]: '2026-12-29',
-  [DELETION_PATH]: '2026-12-29',
+  [PRIVACY_PATH]: '2026-12-30',
+  [TERMS_PATH]: '2026-12-30',
+  [DELETION_PATH]: '2026-12-30',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
