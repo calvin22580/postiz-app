@@ -14,7 +14,8 @@ const TikTokItem: FC<{ icon: ReactNode; num: string }> = ({ icon, num }) => {
       <div className="w-[29px] h-[29px] rounded-full bg-bgTiktokItem flex justify-center items-center text-bgTiktokItemIcon">
         {icon}
       </div>
-      <div className="text-[8px] font-[700] text-bgTiktokItemIcon">{num}</div>
+      {/* OURS (2026-12-30): no made-up like, comment and share counts */}
+      <div className="hidden text-[8px] font-[700] text-bgTiktokItemIcon">{num}</div>
     </div>
   );
 };
