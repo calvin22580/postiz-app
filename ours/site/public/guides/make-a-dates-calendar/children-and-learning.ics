@@ -1,0 +1,128 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Children and learning (UK dates)
+BEGIN:VEVENT
+UID:uk-dates-2027-childrens-mental-health-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270208
+SUMMARY:Children’s Mental Health Week
+DESCRIPTION:Date from https://www.childrensmentalhealthweek.org.uk/about/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-apprenticeship-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270208
+DTEND;VALUE=DATE:20270215
+SUMMARY:National Apprenticeship Week (England)
+DESCRIPTION:Date from https://amazingapprenticeships.com/naw/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-safer-internet-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270209
+DTEND;VALUE=DATE:20270210
+SUMMARY:Safer Internet Day
+DESCRIPTION:Date from https://saferinternet.org.uk/safer-internet-day/safer
+ -internet-day-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-careers-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270307
+SUMMARY:National Careers Week
+DESCRIPTION:Date from https://nationalcareersweek.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-scottish-apprenticeship-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270306
+SUMMARY:Scottish Apprenticeship Week (Scotland)
+DESCRIPTION:Date from https://www.apprenticeships.scot/events/scottish-appr
+ enticeship-week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-book-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270304
+DTEND;VALUE=DATE:20270305
+SUMMARY:World Book Day
+DESCRIPTION:Date from https://worldbookday.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-british-science-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270305
+DTEND;VALUE=DATE:20270315
+SUMMARY:British Science Week
+DESCRIPTION:Date from https://www.britishscienceweek.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-neurodiversity-celebration-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270315
+DTEND;VALUE=DATE:20270320
+SUMMARY:Neurodiversity Celebration Week
+DESCRIPTION:Date from https://www.neurodiversityweek.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-learning-at-work-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270517
+DTEND;VALUE=DATE:20270524
+SUMMARY:Learning at Work Week
+DESCRIPTION:Date from https://www.learningatworkweek.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-youth-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270812
+DTEND;VALUE=DATE:20270813
+SUMMARY:International Youth Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-a-level-results-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270812
+DTEND;VALUE=DATE:20270813
+SUMMARY:A level results day (England\, Wales and Northern Ireland)
+DESCRIPTION:Date from https://www.aqa.org.uk/exams-administration/results-d
+ ays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-gcse-results-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270819
+DTEND;VALUE=DATE:20270820
+SUMMARY:GCSE results day (England\, Wales and Northern Ireland)
+DESCRIPTION:Date from https://www.aqa.org.uk/exams-administration/results-d
+ ays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-teachers-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271005
+DTEND;VALUE=DATE:20271006
+SUMMARY:World Teachers’ Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

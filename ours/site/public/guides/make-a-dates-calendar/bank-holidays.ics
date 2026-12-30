@@ -1,0 +1,125 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Bank holidays (UK)
+BEGIN:VEVENT
+UID:uk-dates-2027-new-years-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:New Year’s Day (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-2nd-january-holiday-substitute-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270104
+DTEND;VALUE=DATE:20270105
+SUMMARY:2nd January holiday (substitute day) (Bank holiday in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-st-patricks-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270317
+DTEND;VALUE=DATE:20270318
+SUMMARY:St Patrick’s Day (Bank holiday in Northern Ireland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-good-friday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270326
+DTEND;VALUE=DATE:20270327
+SUMMARY:Good Friday (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-easter-monday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270329
+DTEND;VALUE=DATE:20270330
+SUMMARY:Easter Monday (Bank holiday except in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-early-may-bank-holiday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270503
+DTEND;VALUE=DATE:20270504
+SUMMARY:Early May bank holiday (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-spring-bank-holiday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270531
+DTEND;VALUE=DATE:20270601
+SUMMARY:Spring bank holiday (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-battle-of-the-boyne@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270712
+DTEND;VALUE=DATE:20270713
+SUMMARY:Battle of the Boyne (Bank holiday in Northern Ireland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-summer-bank-holiday-bank-holiday-in-scotland@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270802
+DTEND;VALUE=DATE:20270803
+SUMMARY:Summer bank holiday (Bank holiday in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-summer-bank-holiday-bank-holiday-except-in-scotland@kanos
+ ena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270830
+DTEND;VALUE=DATE:20270831
+SUMMARY:Summer bank holiday (Bank holiday except in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-st-andrews-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271130
+DTEND;VALUE=DATE:20271201
+SUMMARY:St Andrew’s Day (Bank holiday in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-day-bank-holiday-substitute-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271227
+DTEND;VALUE=DATE:20271228
+SUMMARY:Christmas Day bank holiday (substitute day) (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-boxing-day-bank-holiday-substitute-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271228
+DTEND;VALUE=DATE:20271229
+SUMMARY:Boxing Day bank holiday (substitute day) (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,164 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Charity and community (UK dates)
+BEGIN:VEVENT
+UID:uk-dates-2027-red-nose-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270319
+DTEND;VALUE=DATE:20270320
+SUMMARY:Red Nose Day
+DESCRIPTION:Date from https://www.comicrelief.com/rednoseday/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-foster-care-fortnight@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270524
+SUMMARY:Foster Care Fortnight
+DESCRIPTION:Date from https://www.thefosteringnetwork.org.uk/get-involved/f
+ oster-care-fortnight/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-nurses-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270512
+DTEND;VALUE=DATE:20270513
+SUMMARY:International Nurses Day
+DESCRIPTION:Date from https://www.icn.ch/how-we-do-it/campaigns/internation
+ al-nurses-day
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-the-big-lunch@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270604
+DTEND;VALUE=DATE:20270608
+SUMMARY:The Big Lunch
+DESCRIPTION:Date from https://www.edenprojectcommunities.com/the-big-lunch
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-volunteers-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Volunteers’ Week
+DESCRIPTION:Date from https://volunteersweek.org/news-stories/volunteers-we
+ ek-2027-date-confirmation
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-carers-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Carers Week
+DESCRIPTION:Date from https://www.carersweek.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-learning-disability-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270621
+SUMMARY:Learning Disability Week
+DESCRIPTION:Date from https://www.mencap.org.uk/learningdisabilityweek
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-blood-donor-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270615
+SUMMARY:World Blood Donor Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-armed-forces-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270626
+DTEND;VALUE=DATE:20270627
+SUMMARY:Armed Forces Day
+DESCRIPTION:Date from https://www.armedforcesday.org.uk/about/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-friendship@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270730
+DTEND;VALUE=DATE:20270731
+SUMMARY:International Day of Friendship
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-charity@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270905
+DTEND;VALUE=DATE:20270906
+SUMMARY:International Day of Charity
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-heritage-open-days@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270910
+DTEND;VALUE=DATE:20270920
+SUMMARY:Heritage Open Days (England)
+DESCRIPTION:Date from https://www.heritageopendays.org.uk/get-involved/get-
+ started.html
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-cleanup-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270920
+DTEND;VALUE=DATE:20270921
+SUMMARY:World Cleanup Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-kindness-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271113
+DTEND;VALUE=DATE:20271114
+SUMMARY:World Kindness Day
+DESCRIPTION:Date from https://www.kindnessuk.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-inter-faith-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271122
+SUMMARY:Inter Faith Week
+DESCRIPTION:Date from https://www.interfaithweek.org/about
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-givingtuesday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271130
+DTEND;VALUE=DATE:20271201
+SUMMARY:GivingTuesday
+DESCRIPTION:Date from https://www.givingtuesday.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-volunteer-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271205
+DTEND;VALUE=DATE:20271206
+SUMMARY:International Volunteer Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

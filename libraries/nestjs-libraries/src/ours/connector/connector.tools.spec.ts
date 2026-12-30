@@ -17,9 +17,7 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => (
 
 const post = {
   integrationId: 'sample-week',
-  isPremium: false,
   date: '2027-12-15T10:00:00Z',
-  shortLink: false,
   postsAndComments: [{ content: 'We repair porch roofs.', attachments: [] }],
   settings: [],
 } as const;
@@ -176,10 +174,15 @@ describe('assistant connector tool guidance', () => {
     expect(description).toMatch(/cannot publish, schedule, update or delete posts/);
     expect(description).toMatch(/one post on one channel/);
     expect(description).toMatch(/identical post .* returned with alreadySaved instead of a copy/i);
-    expect(description).toMatch(/link shortening service/);
     const content = schema.shape.socialPost.element.shape.postsAndComments.element.shape.content;
     expect(content.description).toMatch(/plain text/i);
     expect(tools.deleteWaitingAssistantDraft.description).toContain('any connected assistant');
+    // OURS (2026-12-29): facts only. Claude's directory sends back a
+    // description that tells the assistant how to behave.
+    for (const [name, tool] of Object.entries(tools)) {
+      expect(JSON.stringify([tool.description, standardSchemaToJSONSchema(tool.inputSchema!, { io: 'input' })]), name)
+        .not.toMatch(/\b(?:never|always|confirm (?:it|the)|before reporting|do not|you must|ask the owner)\b/i);
+    }
   });
 });
 
@@ -341,8 +344,8 @@ describe('assistant draft inputs', () => {
     });
     const problems = (tool: string, input: unknown) =>
       (plain[tool].inputSchema as unknown as z.ZodTypeAny).safeParse(input).error?.issues.map((i) => i.message);
-    expect(problems('saveDraftsForReview', { socialPost: [{ ...post, date: undefined, isPremium: 'no' }] })).toEqual(
-      expect.arrayContaining(['socialPost.0.date: Required', 'socialPost.0.isPremium: Expected boolean, received string']));
+    expect(problems('saveDraftsForReview', { socialPost: [{ ...post, date: undefined, integrationId: 7 }] })).toEqual(
+      expect.arrayContaining(['socialPost.0.date: Required', 'socialPost.0.integrationId: Expected string, received number']));
     expect(problems('saveDraftsForReview', { socialPost: [{ ...post, date: 'soon' }] })?.[0]).toMatch(/^Use a valid date and time in UTC/);
     expect(standardSchemaToJSONSchema(plain.saveDraftsForReview.inputSchema!, { io: 'input' }))
       .toEqual(standardSchemaToJSONSchema(tools.saveDraftsForReview.inputSchema!, { io: 'input' }));
@@ -378,8 +381,10 @@ describe('upstream schedule tool and a disabled channel', () => {
       createPost: vi.fn(async () => [{ postId: 'post-1', integration: 'live' }]),
     };
     const tool = new IntegrationSchedulePostTool(posts as never, integrations as never).run();
+    // fields only upstream's own tool asks for
+    const upstreamOnly = { isPremium: false, shortLink: false };
     const run = (type: string) => runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
-      tool.execute!({ socialPost: [{ ...post, integrationId: 'live', type }, { ...post, integrationId: 'off', type }] } as never,
+      tool.execute!({ socialPost: [{ ...post, ...upstreamOnly, integrationId: 'live', type }, { ...post, ...upstreamOnly, integrationId: 'off', type }] } as never,
         { requestContext: new Map() } as never)
     );
     for (const type of ['schedule', 'now']) {

@@ -110,4 +110,14 @@ describe('posting block', () => {
     fireEvent.click(screen.getByText('Save as Draft'));
     expect(draft).toHaveBeenCalledOnce();
   });
+
+  it('names the phone back arrow, which the keyboard can press too', () => {
+    const onBack = vi.fn();
+    render(createElement(MobileTopBar, { onBack, disabled: false, loading: false, children: null, actions: [] }));
+    const back = screen.getByRole('button', { name: 'Back' });
+    expect(back.tabIndex).toBe(0);
+    fireEvent.click(back);
+    fireEvent.keyDown(back, { key: 'Enter' });
+    expect(onBack).toHaveBeenCalledTimes(2);
+  });
 });

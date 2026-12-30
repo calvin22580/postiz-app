@@ -5,10 +5,11 @@ import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integ
 import { RESTRICTED_NOTE, restrictedProviders } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import { TrialChannelRepository } from './trial.channel.repository';
 
-// X stays out: each post costs us money. The rest wait for a platform's review
-// or a first checked post (ours/docs/platform-review/more-platforms.md).
+// The rest wait for a platform's review or a first checked post
+// (ours/docs/platform-review/more-platforms.md). New owners see them in this
+// order: most start with Facebook.
 const publicChannels = new Set([
-  'facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk',
+  'facebook', 'instagram', 'x', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram',
 ]);
 
 @Injectable()
@@ -23,7 +24,8 @@ export class TrialChannelService {
     const restricted = await this.workspaces.fromPublicSignup(orgId);
     const catalogue = await this.providers.getAllIntegrations();
     if (!restricted) return catalogue;
-    return { social: catalogue.social.filter(p => this.allowed(p.identifier)), article: [] };
+    const place = (p: { identifier: string }) => [...publicChannels].indexOf(p.identifier);
+    return { social: catalogue.social.filter(p => this.allowed(p.identifier)).sort((a, b) => place(a) - place(b)), article: [] };
   }
 
   // OURS (2026-12-21): what Add Channel, onboarding and the phone list offer.

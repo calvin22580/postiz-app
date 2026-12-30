@@ -575,7 +575,7 @@ describe('moving', () => {
     };
     const plans = { channelsUsed: vi.fn().mockResolvedValue(channels), noteReview: vi.fn().mockResolvedValue(undefined) };
     const notices = { refundAsked: vi.fn(), stayed: vi.fn() };
-    const subscription = new AutumnSubscription(repository as never, { keep: async (_o: string, plan: unknown) => plan } as never, plans as never, notices as never);
+    const subscription = new AutumnSubscription(repository as never, { keep: async (_o: string, plan: unknown) => plan } as never, plans as never, notices as never, {} as never);
     vi.spyOn(subscription['logger'], 'error').mockImplementation(() => undefined);
     return { subscription, repository, plans, notices };
   };

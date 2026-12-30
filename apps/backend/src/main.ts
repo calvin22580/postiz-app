@@ -115,6 +115,7 @@ async function start() {
     Logger.log(`🚀 Backend is running on: http://localhost:${port}`);
   } catch (e) {
     Logger.error(`Backend failed to start on port ${port}`, e);
+    process.exit(1); // OURS (2026-12-24): the database was away. Alive but not listening, nothing would start it again; PM2 restarts one that ends
   }
 }
 

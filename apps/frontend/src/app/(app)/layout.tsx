@@ -31,6 +31,7 @@ import { bodyMode, MODE_COOKIE } from '@gitroom/frontend/ours/brand/brand'; // O
 import { googleSignInHidden, publicTrialsEnabled, registrationClosed } from '@gitroom/frontend/ours/sign-in/sign.in.config'; // OURS (2026-12-12): what the sign-in screens may offer
 import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-23): team invitations are switched off by default
 import { openAiHelpersOn } from '@gitroom/nestjs-libraries/ours/ai/openai.helpers'; // OURS (2026-12-21): hide upstream's OpenAI helpers without a key
+import { OursAnalytics } from '@gitroom/frontend/ours/analytics/analytics'; // OURS (2026-12-28): the cookie question, and PostHog only after a yes
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
@@ -39,7 +40,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     ? PlausibleProvider
     : Fragment;
   return (
-    <html>
+    <html lang={language}>{/* OURS (2026-12-27): screen readers and browsers were not told the language */}
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         {/* OURS (2026-11-15): brand colour tokens; no text node beside it (hydration warning, fixed 2026-11-16) */}
@@ -124,6 +125,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             >
               <LayoutContext>
                 <UtmSaver />
+                <OursAnalytics /* OURS (2026-12-28): off without OURS_POSTHOG_KEY and the advert settings */ />
                 {children}
               </LayoutContext>
             </Plausible>

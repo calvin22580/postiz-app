@@ -1,6 +1,7 @@
 import { FC, useCallback } from 'react';
 import { SignaturesComponent } from '@gitroom/frontend/components/settings/signatures.component';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): reachable with Tab
 export const SignatureBox: FC<{
   editor: any;
 }> = ({ editor }) => {
@@ -24,6 +25,7 @@ export const SignatureBox: FC<{
     <>
       <div
         onClick={addSignature}
+        {...keyboardButton({ label: 'Add Signature' })} // OURS (2026-12-27): reachable with Tab
         data-tooltip-id="tooltip"
         data-tooltip-content="Add Signature"
         className="select-none cursor-pointer rounded-[6px] mobile:rounded-[8px] w-[30px] h-[30px] mobile:w-[40px] mobile:h-[40px] bg-newColColor mobile:bg-newSettings flex justify-center items-center"

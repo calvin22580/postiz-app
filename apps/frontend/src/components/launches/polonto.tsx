@@ -23,6 +23,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { loadVars } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { useDesignSave } from '@gitroom/frontend/ours/media/design.save'; // OURS (2026-12-28): says when a design wasn't saved
 import { useAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI Img tab without OPENAI_API_KEY
 const store = createStore({
   get key() {
@@ -49,7 +50,7 @@ const ActionControls = ({ store }: any) => {
   const t = useT();
   const close = useContext(CloseContext);
   const [load, setLoad] = useState(false);
-  const fetch = useFetch();
+  const fetch = useDesignSave(() => setLoad(false)); // OURS (2026-12-28): a design that wasn't saved stays open
   return (
     <div>
       <Button

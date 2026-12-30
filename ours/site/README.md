@@ -6,8 +6,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 - **What it is:** plain static files in `public/`, served by a Cloudflare
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
-  build step, no Worker code, no cookies, no analytics, no third-party
-  requests.
+  build step, no Worker code and no third-party requests. No cookies or
+  analytics either, until `LIVE_POSTHOG_KEY` or `LIVE_ADVERT_RESULTS` is on in
+  `build-pages.mjs`, and then only after a visitor says yes
+  (`ours/docs/visitors.md`).
 - **Design:** every page opens on near-black, with a big heading in Instrument
   Sans, one part of it in yellow, and a yellow button. A purple panel beside it
   carries the product: the calendar on the homepage, a post on each guide. The
@@ -49,6 +51,21 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   "Putting them on sale"). To look first, add `--plans all` to the command above.
   The plans live once, in `TIERS`; the words that differ sit between
   `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
+  Each plan card's button carries its plan (`&plan=team_month`), and the app opens
+  the plan page on it. `EVERY_PLAN` is the list on every card: only what a new
+  customer can use today. `LIVE_TRIAL_POSTS` stays `0` until the trial's
+  limit on scheduled posts is live in the app, then it is that number for each channel.
+- **Photos into posts (on).** `LIVE_PHOTOS` in `build-pages.mjs` is `on`, so the
+  website must never go live before the app has photos into posts and the
+  privacy policy says that photos go to Anthropic. The switch covers the homepage
+  (`pages/photo-story.mjs`, `public/photo-story.css`) and each line elsewhere that
+  says who writes the posts (search for `photos ?`, `PHOTOS ?`, `withPhotos` and
+  `<!-- photos -->`). `--photos off --out <folder>` builds the older version of
+  every page into a copy of `public`. To go back to it, revert the commit that
+  set `LIVE_PHOTOS`, which also changed `lastModified()`, `storyUpdate` and the checks.
+  It says every plan and trial has it, and names the channels it can post to
+  (`PHOTO_CHANNELS`, from `PLATFORM_LIST` in the app's `caption.plan.ts`, less
+  those that need a choice). `/app/` is for platform reviewers and stays as it is.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -183,10 +200,22 @@ Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons fo
 an app like ours, Twitch doesn't approve its logos in other companies' marketing,
 Google allows neither its logo nor its G there (its product icons have rules of
 their own), and TikTok wants written permission first. Name those four in words:
-before opening one, give the wall a tile that shows a name, as it only has logos now.
+before opening one, give it a tile that shows its name, as X has. Checked 27/12/2026:
+X's developer policy lets an app like ours show its name and logo only to mark posts
+from X as its own, so `platforms/large/x.png` is our own tile with the name in
+Instrument Sans, never X's logo.
+Telegram's bot developer terms (8.1) keep its logo out of a bot's branding and
+advertising, so `platforms/large/telegram.png` is a name tile too.
 Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.
+
+The names beside the trial buttons and in the comparison guides (“New accounts can’t
+connect …”) come from `LOOKED_FOR` in `company.mjs`, and each goes once new customers
+can connect it. The accounts new customers *can* connect are still typed by hand in
+`compare.mjs`, several files in `pages/buyers/`, `adverts.mjs`, `home.html` and the
+dentists' guide in `trades.mjs`, so change those too: search `pages/` for “Telegram”.
+`/start/chatgpt/` has its own words.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
@@ -279,6 +308,8 @@ no build step:
 - The researched sections are how customers choose, when to start posting in
   2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
+  The build also writes the posts to fill in to
+  `apps/frontend/src/ours/first-week/trade.posts.json`, for the app's First week.
 - The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
   27/11/2026). The next six were added on
   22/12/2026 from the industry research, and the professions in
@@ -288,29 +319,81 @@ no build step:
 
 ## Free guides for any trade (`/guides/`)
 
-Three guides aimed at searches UK owners make before they look for a tool
-(picked from OpenSEO data and live Google results, 21/12/2026). Words live in
-`pages/basics.mjs`.
+Guides aimed at searches UK owners make before they look for a tool
+(picked from OpenSEO data and live Google results, 21/12 and 24/12/2026). Words
+live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs`,
+`reviews.mjs` and `awareness.mjs` beside it.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`
   spreadsheet. The address has no year in it, so keep it and replace the dates
   each autumn. Check every date against the sources linked on the page.
+- **UK awareness days** (`/guides/uk-awareness-days/`, words in
+  `pages/awareness.mjs`): one list feeds the page and its two files, the same way.
+  A date goes in only when its organiser gives it, and its name links to that
+  page. Lists on other sites are often wrong. Days with no 2027 date yet are in
+  `waiting`: look again in February and June, and move them up. Replace the
+  whole list each autumn.
 - **How to schedule Facebook and Instagram posts**: Meta's own free tools,
   then where Kanosena fits. Meta changes its menus and limits often, so check
   the steps every few months.
 - **Best time to post in the UK**: other companies' published studies, named
   and linked. We have no timing data of our own, so don't imply that we do.
 
-Update `BASICS_CHECKED` and `lastModified()` when the facts are checked again.
+- **When UK customers search for each trade**: our own sums from Google Ads'
+  monthly estimates, in `pages/searches.mjs`, which says how they were made.
+  Redo them once a year. Print only the rounded sums, never the raw monthly
+  figures and never as a download of them: our supplier's terms don't allow
+  its data to be passed on. The trade guides quote the same searches, so
+  keep the two in step.
+- **How to see your scheduled posts**, **How to set up a Facebook Page** and the
+  three in `pages/facebook.mjs` (linking Instagram, who has access, changing the
+  name or deleting a Page): Meta's menus again, so check the steps every few
+  months. `facebook.com/help` doesn't let robots read it, so these rest on named
+  guides that say when they checked it.
+- **Google review link**, **Replying to Google reviews** and **QR codes**
+  (`pages/reviews.mjs`): the steps and rules are from Google's help pages and the
+  CMA. Kanosena doesn't read reviews or post to Google, and the pages say so.
+  `public/qr-code.js` draws the code and the sign in the browser and sends
+  nothing. `public/qrcode-generator.js` is version 2.0.4 of that npm package (MIT
+  licence, kept in the file), unchanged, so don't edit it.
+- **Instagram and Facebook picture sizes**: the free templates are drawn by
+  `render-size-templates.mjs`. Run it by hand when a size changes, the same way
+  as the share cards. **Instagram safe zones** uses the same templates, one more
+  for adverts and `public/safe-zone.js`, which lays them over a visitor's own
+  picture in the browser and never uploads it. Meta publishes figures for
+  adverts only.
 
-Three comparison guides sit beside them (words in `pages/compare.mjs`,
-22/12/2026): free schedulers, Hootsuite and Buffer alternatives with UK prices,
-and what social media management costs in the UK. Pound prices are worked out
+Update `BASICS_CHECKED`, `SCHEDULE_CHECKED`, `TIMES_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED`, `REVIEWS_CHECKED` or `AWARENESS_CHECKED`, and `lastModified()`, when the
+facts are checked again.
+
+Four comparison guides sit beside them (words in `pages/compare.mjs`): free
+schedulers, Hootsuite and Buffer alternatives with UK prices, what social media
+management costs in the UK, and what AI tools that write posts cost
+(`AI_TOOLS_CHECKED`; it says plainly that Kanosena doesn't write them). Pound prices are worked out
 from each list price and HMRC's monthly rate at the top of the file. Every claim
 about another company needs a source on its page. Check them all every three
 months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
 compare us with Postiz here (FORK_RULES.md, branding).
+
+Twelve more are for people choosing a tool, one file each in `pages/buyers/`,
+listed in `pages/buyers.mjs`: what Buffer, Hootsuite, Metricool, Later and Sprout
+Social cost in pounds, two compared, Canva's planner, posting everywhere at once,
+stories, a planner spreadsheet and a price calculator. The rules at the top of
+`pages/compare.mjs` apply to them too.
+
+- Each pricing guide exports `quotes`, and the **price calculator** takes its
+  sums from those, so a price is changed in one place. `public/tool-prices.js`
+  works out the visitor's own size in the browser and sends nothing.
+- `vat: 1` or `addsVat: false` marks a tool that doesn't add VAT for UK customers.
+  Metricool is the only one. Look again on 01/04/2027, when HMRC expects overseas
+  suppliers to start charging it.
+- Hootsuite shows UK visitors pounds, but we can only open its dollar page, so
+  its pound prices come from other UK sites, named on the page. Check those first.
+- The **planner spreadsheet** is made by `render-planner-template.py`, run by
+  hand. Run it again when the calendar's dates change, and each autumn.
+- The guides for trades still hidden from Google are in `steps` in
+  `pages/professions.mjs`.
 
 `/guides/` itself redirects to the hub (`public/_redirects`).
 
@@ -323,6 +406,42 @@ they aren't in the sitemap and no page links to them. Each carries its own
 sign-up label, so release the app with that label before an advert runs
 (`ours/docs/signup-source.md`). An advert must say the same thing as its page,
 with the price and the card.
+
+The trial buttons on the ChatGPT page go through `/start/chatgpt/go`, a plain
+redirect in `public/_redirects` that carries the page's label, so visits to it can
+be counted without a script or a cookie. Give another advert's page the same line
+there and its buttons use it.
+
+The ChatGPT page opens on a box for one of the visitor's own posts
+(`public/start.js`). It takes one post at a time. Until the app takes a whole list
+(`OURS_MANY_POSTS`) the page says the same: set `LIVE_LIST` in `build-pages.mjs` to `on`
+only in the release that switches that on, or after it. Their words are never
+stored or sent. With scripts off the page is whole and only the box is left
+out. The box must not look like a ChatGPT chat (OpenAI's advert rules).
+The pictures in `public/app-screens/` are phone screens cut from the café advert's
+film, recorded in the real app on 27/12/2026 with a made-up business. Take them
+again when the app's post box changes. Don't use a film here: Workers static
+assets ignore range requests, and Safari needs those to play one.
+
+**With photos on** (`--photos on`), the same addresses get shorter pages
+(`leanPage`, `withPhotos` in `pages/adverts.mjs`) and `/start/chatgpt-photos/`
+is built too, for the second ChatGPT advert (label `ad-chatgpt-b`).
+
+- Release them only once photos into posts is on in the app. The page about pasting
+  a list (`lean: 'paste'`) also waits for `LIVE_LIST`: until then `/start/chatgpt/`
+  keeps its longer page. Build everything with `--photos on --list on`.
+- Each page has an example for every trade in `advertJobs`
+  (`pages/photo-story.mjs`), and follows the one picked. A new trade needs its
+  own number in the two lists in `public/start.css`; a test checks.
+- An advert for one trade opens on its example with `?for=` and the trade's
+  name, such as `/start/facebook/?for=salons` or `?for=guest%20houses`
+  (`public/start-trade.js`). A name it doesn't know opens on the first.
+- The box on `/start/chatgpt/` splits a pasted list with the app's own reader.
+  Edit `pages/start-list.ts`, never `public/start-list.js`, and run
+  `node ours/site/build-start-list.mjs` after changing it or `many.posts.read.ts`.
+  A test fails while the built file is older. Nothing pasted is stored or sent.
+- The times in the drawings are the app's usual ones: 12:30 for Facebook and
+  18:30 for Instagram (photos), 09:20 for a pasted list.
 
 ## Company pages (About us, Connected accounts, Updates)
 
