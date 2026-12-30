@@ -58,8 +58,9 @@ DTSTAMP:20261221T000000Z
 DTSTART;VALUE=DATE:20270206
 DTEND;VALUE=DATE:20270207
 SUMMARY:Lunar New Year
-DESCRIPTION:The Year of the Goat begins. If your family or team celebrates\
- , share what you do.
+DESCRIPTION:The Year of the Goat begins. Korean New Year is a day later\, o
+ n Sunday 7 February. If your family or team celebrates\, share what you do
+ .
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT

@@ -5,3 +5,6 @@
 # address, so visits to it can be counted without a script or a cookie.
 /start/chatgpt/go https://app.kanosena.com/auth/trial?from=ad-chatgpt-a 302
 /start/chatgpt-photos/go https://app.kanosena.com/auth/trial?from=ad-chatgpt-b 302
+# OURS (2026-12-29): the style file's old name, which ad blockers stop. For pages
+# a browser kept from before the change.
+/advert.css /start.css 301

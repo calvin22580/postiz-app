@@ -512,6 +512,12 @@ describe('late refunds', () => {
     const html = emails.sendEmail.mock.calls[0][2];
     expect(html).toContain('“Two plans on one customer”');
     expect(html).not.toContain('Nothing more happens');
+    repo.noteBillingReview.mockResolvedValueOnce(true);
+    await service.noteReview('autumn', { ...note, kind: 'closed-account', reference: `closed_${org}_1`, reason: 'paid-after-closing', advice: 'closed-account' });
+    const closed = emails.sendEmail.mock.calls[1][2];
+    expect(closed).toContain('end the plan (Immediately, No refund), then refund in full');
+    expect(closed).toContain('“A plan on a deleted account”');
+    expect(closed).not.toContain('Nothing more happens');
   });
 
   it('emails support once for each, with what to do', async () => {

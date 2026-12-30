@@ -422,12 +422,32 @@ The person who gets the email, that day if they can:
 2. Opens the invoice in the entry in Stripe (the entry holds the organisation id; with no
    invoice in it, look at the customer's newest one). It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
-3. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
+3. Takes back a move to another plan if one is still booked (the app does this too, but may not have
+   managed it yet), as in "Ending access by hand". Then ends the plan there: **Immediately**,
+   **No refund**. Until then the customer can't choose a plan again.
 4. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
    are any. Left open, a `refund` one would stop them changing a plan they buy later.
 
 A later month that is declined is different. Cancelling then stops the renewal, and
 Stripe may still take that month, as the terms, the screen and the email say.
+
+### A plan on a deleted account
+
+When a read finds a running plan on a business that has closed, the app adds one
+`closed-account` entry and emails it. The same day, a person:
+
+1. Finds the Stripe customer whose `autumn_id` is the organisation in the email, and
+   checks when they paid against when the account was deleted.
+2. If a move to another plan is still booked, takes it back first: uncancels the plan in
+   Autumn's dashboard, as in "Ending access by hand". Then ends the plan in Stripe:
+   **Immediately**, **No refund** (the next step does that).
+3. With Calvin's word, refunds in full what was paid after the account was deleted. An
+   invoice that is still unpaid is voided instead.
+4. Checks that Autumn lists no plan for them, running or booked. Writes to the customer
+   at the address Stripe has, to say the plan has ended and what was refunded, if
+   anything was.
+5. Closes the `closed-account` entry, and any `refund`, `refund-asked` or
+   `renewal-not-stopped` one for the same plan.
 
 ### Two plans on one customer
 
@@ -860,9 +880,9 @@ with Autumn's plan added to each business that would go with the account:
   plan.
 - **A page opened before closure** can still be finished on Stripe. A free
   trial started that way is set to end without charging. If a plan was paid
-  for, the next read of the plan logs "closed business … has a plan
-  (…); a person should check it". Refund it by hand (see "Ending access by
-  hand").
+  for, the next read of the plan (at Autumn's next notice, or within a day) adds
+  one `closed-account` entry and emails it. The app doesn't end or refund it: see
+  "A plan on a deleted account".
 
 Ending trials and the fresh reads run only in `autumn` mode, since the
 client refuses otherwise. With the mode switched off, a trial in the local
