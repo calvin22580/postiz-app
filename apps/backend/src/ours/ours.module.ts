@@ -95,6 +95,9 @@ import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit
 import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
 import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.repository';
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
+import { AccountNoticesInterceptor } from '@gitroom/backend/ours/account-notices/account.notices.interceptor';
+import { AccountNoticesRepository } from '@gitroom/nestjs-libraries/ours/account-notices/account.notices.repository';
+import { AccountNoticesService } from '@gitroom/nestjs-libraries/ours/account-notices/account.notices.service';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
 import { AdResultsController } from '@gitroom/backend/ours/ad.results.controller';
@@ -277,6 +280,11 @@ const publicController = [
     { provide: APP_INTERCEPTOR, useClass: LoginLimitInterceptor },
     // A new password set by upstream's reset follows the sign-up rule
     { provide: APP_INTERCEPTOR, useClass: ResetPasswordRuleInterceptor },
+    // People are told by email when their password, channels or assistants
+    // change, or their account is deleted
+    AccountNoticesService,
+    AccountNoticesRepository,
+    { provide: APP_INTERCEPTOR, useClass: AccountNoticesInterceptor },
     // Upstream's public OAuth client registration (AI assistants connecting):
     // registrations per network and overall are limited, and their size capped
     ClientRegistrationLimitService,

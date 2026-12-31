@@ -31,9 +31,12 @@ const fakeRepository = (state: {
   failOrg?: string;
   failLeftovers?: string;
   picturesInUse?: string[];
-  // files another organisation also points at
+  // files another organisation (or, for a later try, anyone) also points at
   usedElsewhere?: string[];
+  // files an earlier try couldn't remove
+  toRemove?: string[];
 }) => {
+  const waiting = (state.toRemove || []).map((path) => ({ id: path, organizationId: 'o1', path, triedAt: new Date(0), inUse: false }));
   const channels = state.channels.map((c) => ({
     ...c,
     internalId:
@@ -47,7 +50,18 @@ const fakeRepository = (state: {
   const page = <T>(items: T[], skip: number) => items.slice(skip, skip + 2);
   return {
     erased,
+    waiting,
     repo: {
+      fileNotRemoved: vi.fn(async (organizationId: string, path: string, inUse = false) => {
+        const file = waiting.find((item) => item.path === path);
+        if (file) Object.assign(file, { triedAt: new Date(), inUse });
+        else waiting.push({ id: path, organizationId, path, triedAt: new Date(), inUse });
+      }),
+      filesToRemove: vi.fn(async (since: Date) => page(waiting.filter((file) => file.triedAt < since), 0)),
+      filesLeft: vi.fn(async () => ({ _count: waiting.length, _min: { createdAt: waiting.length ? new Date() : null } })),
+      fileRemoved: vi.fn(async (_orgId: string, id: string) => {
+        waiting.splice(waiting.findIndex((file) => file.id === id), 1);
+      }),
       deletedOrganisations: vi.fn(async (skip: number) =>
         page(state.orgs.map((id) => ({ id })), skip)
       ),
@@ -92,7 +106,7 @@ const fakeRepository = (state: {
       pictureInUse: vi.fn(async (_orgId: string, _id: string, picture: string) =>
         (state.picturesInUse || []).includes(picture)
       ),
-      filesUsedElsewhere: vi.fn(async (_orgId: string, paths: string[]) =>
+      filesUsedElsewhere: vi.fn(async (_orgId: string | undefined, paths: string[]) =>
         new Set(paths.filter((p) => (state.usedElsewhere || []).includes(p)))
       ),
       eraseChannel: vi.fn(async () => undefined),
@@ -105,6 +119,9 @@ const fakeRepository = (state: {
     },
   };
 };
+
+// how local storage answers for a file that is already gone
+const gone = () => Object.assign(new Error('no such file'), { code: 'ENOENT' });
 
 const service = (repo: unknown) =>
   new ErasureService(repo as ErasureRepository);
@@ -198,7 +215,7 @@ describe('erasure sweep', () => {
   });
 
   it('removes stored files first, carrying on past ones that are gone', async () => {
-    removeFile.mockRejectedValueOnce(new Error('ENOENT'));
+    removeFile.mockRejectedValueOnce(gone());
     const { repo, erased } = fakeRepository({
       orgs: ['o1'],
       channels: [],
@@ -210,6 +227,79 @@ describe('erasure sweep', () => {
       '/uploads/b.png',
     ]);
     expect(erased.has('o1')).toBe(true);
+    expect(repo.fileNotRemoved).not.toHaveBeenCalled();
+  });
+
+  it('tries a file it couldn’t remove again until it is gone, though its business is erased', async () => {
+    removeFile.mockImplementation(async (path: string) => {
+      if (path === '/uploads/a.png') throw new Error('storage is down');
+    });
+    const { repo, erased, waiting } = fakeRepository({
+      orgs: ['o1'],
+      channels: [],
+      files: { o1: ['/uploads/a.png', '/uploads/b.png'] },
+    });
+    const erasure = service(repo);
+    await erasure.sweep();
+    expect(erased.has('o1')).toBe(true);
+    expect(waiting).toMatchObject([{ organizationId: 'o1', path: '/uploads/a.png' }]);
+    // not again in the same sweep
+    expect(removeFile).toHaveBeenCalledTimes(2);
+
+    removeFile.mockReset();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await erasure.sweep();
+    expect(removeFile.mock.calls.map((c) => c[0])).toEqual(['/uploads/a.png']);
+    expect(waiting).toEqual([]);
+
+    removeFile.mockReset();
+    await erasure.sweep();
+    expect(removeFile).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t erase a business while a file of its own could be forgotten', async () => {
+    removeFile.mockRejectedValue(new Error('storage is down'));
+    const { repo, erased } = fakeRepository({ orgs: ['o1'], channels: [], files: { o1: ['/uploads/a.png'] } });
+    repo.fileNotRemoved.mockRejectedValueOnce(new Error('database down'));
+    await service(repo).sweep();
+    expect(repo.eraseOrganisation).not.toHaveBeenCalled();
+    expect(erased.has('o1')).toBe(false);
+  });
+
+  it('gets past files that still can’t be removed, across pages, and keeps what is still used', async () => {
+    const { repo, waiting } = fakeRepository({
+      orgs: [],
+      channels: [],
+      toRemove: ['/uploads/1.png', '/uploads/2.png', '/uploads/3.png', '/uploads/4.png', '/uploads/5.png', '/uploads/6.png'],
+      usedElsewhere: ['/uploads/4.png', '/uploads/6.png'],
+    });
+    removeFile.mockImplementation(async (path: string) => {
+      if (path === '/uploads/1.png' || path === '/uploads/3.png') throw new Error('storage is down');
+      if (path === '/uploads/5.png') throw gone();
+    });
+    await service(repo).sweep();
+    expect(waiting.map((file) => [file.path, file.inUse])).toEqual([
+      ['/uploads/1.png', false], ['/uploads/3.png', false], ['/uploads/4.png', true], ['/uploads/6.png', true],
+    ]);
+    expect(removeFile.mock.calls.map((c) => c[0])).toEqual(['/uploads/1.png', '/uploads/2.png', '/uploads/3.png', '/uploads/5.png']);
+    // whoever uses it, not only another business
+    expect(repo.filesUsedElsewhere.mock.calls.every(([orgId]) => orgId === undefined)).toBe(true);
+  });
+
+  it('stops trying while storage is down, and starts with the others next time', async () => {
+    const paths = Array.from({ length: 9 }, (_, i) => `/uploads/${i}.png`);
+    const { repo, waiting } = fakeRepository({ orgs: [], channels: [], toRemove: paths });
+    removeFile.mockRejectedValue(new Error('storage is down'));
+    await service(repo).sweep();
+    expect(removeFile.mock.calls.map((c) => c[0])).toEqual(paths.slice(0, 5));
+    expect(waiting).toHaveLength(9);
+    expect(waiting.filter((file) => file.triedAt.getTime() === 0).map((file) => file.path)).toEqual(paths.slice(5));
+  });
+
+  it('leaves the waiting files to the full sweep, not the one after a disconnect', async () => {
+    const { repo } = fakeRepository({ orgs: [], channels: [], toRemove: ['/uploads/1.png'] });
+    await service(repo).sweep('o1');
+    expect(repo.filesToRemove).not.toHaveBeenCalled();
   });
 
   it('after a disconnect, erases only that organisation\'s channels', async () => {
@@ -341,6 +431,11 @@ describe('erasure sweep', () => {
         'https://media.example.test/a.png',
         'https://media.example.test/shared.png',
       ]);
+      // looked at again later, for when the other business lets go of them
+      expect(repo.fileNotRemoved.mock.calls).toEqual([
+        ['o1', 'https://media.example.test/shared.png', true],
+        ['o1', 'https://media.example.test/shared-pic.png', true],
+      ]);
       expect(repo.eraseChannel).toHaveBeenCalledTimes(3);
     } finally {
       delete process.env.STORAGE_PROVIDER;
@@ -426,12 +521,13 @@ describe('erasure sweep', () => {
   });
 
   it('a picture that cannot be removed does not stop the erasure', async () => {
-    removeFile.mockRejectedValueOnce(new Error('ENOENT'));
+    removeFile.mockRejectedValueOnce(new Error('storage is down'));
     const { repo, erased } = fakeRepository({
       orgs: [],
-      channels: [{ id: 'c1', organizationId: 'o1', picture: '/uploads/gone.png' }],
+      channels: [{ id: 'c1', organizationId: 'o1', picture: '/uploads/p.png' }],
     });
-    await service(repo).sweep();
+    await service(repo).sweep('o1');
+    expect(repo.fileNotRemoved).toHaveBeenCalledWith('o1', '/uploads/p.png');
     expect(repo.eraseChannel).toHaveBeenCalledTimes(1);
     expect(erased.has('c1')).toBe(true);
   });

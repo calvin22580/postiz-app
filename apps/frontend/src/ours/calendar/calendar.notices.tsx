@@ -11,6 +11,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { ReconnectBanner, ReconnectChannel } from '@gitroom/frontend/components/launches/reconnect.suggested';
 import { nameApart, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { CalendarDidNotLoad } from '@gitroom/frontend/ours/calendar/did.not.load';
+import { WhoseTimes } from '@gitroom/frontend/ours/locale/own.timezone';
 import { KeptPostNotice } from '@gitroom/frontend/ours/editor/kept.post.notice';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 
@@ -88,5 +89,6 @@ export const CalendarNotices: typeof ConnectAgain = (props) => (
     <KeptPostNotice />
     <PaymentFailed />
     <ConnectAgain {...props} />
+    <WhoseTimes />
   </>
 );

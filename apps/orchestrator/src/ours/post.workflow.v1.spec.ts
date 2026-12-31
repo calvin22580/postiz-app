@@ -203,7 +203,7 @@ beforeEach(() => {
     }
   };
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 it('sends a post once, at its time, and tells the owner', async () => {
   await run();
@@ -268,9 +268,10 @@ it('never repeats a post whose answer was lost: the owner is asked to look first
 });
 
 it('gives the platform’s own reason for a refusal', async () => {
+  vi.stubEnv('FRONTEND_URL', ''); // a developer's own .env would add the link
   answers = [refuse];
   await run();
-  expect(notices).toMatchObject([{ type: 'fail', message: 'Too long. The post: “Fresh loaves cakes”' }]);
+  expect(notices).toMatchObject([{ type: 'fail', message: 'Too long. The post: “Fresh loaves cakes” It didn’t go out on Example (Bakery).' }]);
 });
 
 describe('our own trouble', () => {

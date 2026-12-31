@@ -7,6 +7,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { readFile, stat } from 'fs/promises';
 import { resolve, sep } from 'path';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
+import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 
 // larger than any photo we store (a 2048 px JPEG, or a 4K touch-up)
 const MAX_READ_BYTES = 40 * 1024 * 1024;
@@ -15,6 +16,8 @@ const MAX_READ_BYTES = 40 * 1024 * 1024;
 export class PhotoStorage {
   private _logger = new Logger(PhotoStorage.name);
   private _storage = UploadFactory.createStorage();
+
+  constructor(private _erasureService: ErasureService) {}
 
   // a public path, as uploadSimple returns it
   store(jpeg: Buffer) {
@@ -59,13 +62,16 @@ export class PhotoStorage {
     return Buffer.concat(chunks);
   }
 
-  // Never throws: a file that can't be removed is logged, not shown.
-  async remove(path: string | null | undefined) {
+  // Never throws: a file that can't be removed is logged, not shown, and the
+  // erasure sweep tries it again.
+  async remove(orgId: string, path: string | null | undefined) {
     if (!path) return;
     try {
-      await this._storage.removeFile(path);
+      if (!(await this._erasureService.removeFile(orgId, path, this._storage))) {
+        this._logger.warn(`Could not remove stored photo ${path.split('/').pop()} for org=${orgId}, trying again later`);
+      }
     } catch (e) {
-      this._logger.warn(`Could not remove stored photo ${path.split('/').pop()}: ${(e as Error)?.message}`);
+      this._logger.error(`Could not remove stored photo ${path.split('/').pop()} for org=${orgId}: ${(e as Error)?.message}`);
     }
   }
 }

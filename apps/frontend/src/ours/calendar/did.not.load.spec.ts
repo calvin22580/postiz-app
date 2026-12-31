@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // OURS (2026-12-28): a calendar that couldn't be read never looks empty.
 import { createElement as h } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -16,7 +16,7 @@ vi.mock('@gitroom/frontend/components/new-launch/providers/continue-provider/lis
 
 import { ContinueProvider } from '@gitroom/frontend/components/layout/continue.provider';
 import { CalendarContext } from '@gitroom/frontend/components/launches/calendar.context';
-import { answered, CalendarDidNotLoad } from './did.not.load';
+import { answered, CalendarDidNotLoad, DidNotLoad } from './did.not.load';
 
 afterEach(cleanup);
 
@@ -33,11 +33,12 @@ it('doesn’t try again for someone who is signed out', async () => {
   expect(settled).not.toHaveBeenCalled();
 });
 
+const reloadCalendarView = vi.fn();
 // the read every page of the app starts with, on the same list
 const show = (failed: boolean, answer: () => Response) => {
   mock.fetch.mockImplementation(async () => answer());
   render(
-    h(SWRConfig, { value: { provider: () => new Map() } }, h(ContinueProvider), h(CalendarContext.Provider, { value: { failed } as any }, h(CalendarDidNotLoad)))
+    h(SWRConfig, { value: { provider: () => new Map() } }, h(ContinueProvider), h(CalendarContext.Provider, { value: { failed, reloadCalendarView } as any }, h(CalendarDidNotLoad)))
   );
 };
 
@@ -47,6 +48,24 @@ it('says so when the posts or the channels didn’t load', async () => {
   cleanup();
   show(true, () => new Response('{"integrations":[{"id":"page"}]}'));
   expect(screen.getByRole('alert')).toBeTruthy();
+});
+
+it('asks for the posts and the channels again when the owner presses Try again', async () => {
+  show(true, () => new Response('{"integrations":[{"id":"page"}]}'));
+  await waitFor(() => expect(mock.fetch).toHaveBeenCalled());
+  await act(async () => undefined);
+  mock.fetch.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(reloadCalendarView).toHaveBeenCalledOnce();
+  await waitFor(() => expect(mock.fetch).toHaveBeenCalledOnce());
+});
+
+it('says the notifications didn’t load, with Try again', () => {
+  const retry = vi.fn();
+  render(h(DidNotLoad, { what: 'notifications', retry }));
+  expect(screen.getByRole('alert').textContent).toBe('We couldn’t load your notifications just now. Try again');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(retry).toHaveBeenCalledOnce();
 });
 
 it('says nothing when they did, also without any channels', async () => {

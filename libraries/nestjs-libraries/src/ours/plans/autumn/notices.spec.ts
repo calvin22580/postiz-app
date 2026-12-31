@@ -29,8 +29,26 @@ describe('planNotice', () => {
     }
   });
 
-  it('leaves emails about payments to Stripe', () => {
-    expect(planNotice(before('active'), before('past_due'))).toMatchObject({ subject: 'Your payment didn’t go through', email: false });
+  // OURS (2026-12-28)
+  it('says how much didn’t go through, what is paused and what cancelling does', () => {
+    const paused = 'New scheduling and channel connections are paused until it’s paid. We’ll still try to publish posts you’ve already scheduled unless you cancel them.';
+    const card = 'To carry on, update your card from the billing page on Plan and usage. We may also try your card again over the next few days.';
+    const failed = (about: Parameters<typeof planNotice>[3]) => planNotice(before('active'), before('past_due'), new Date(), about);
+    expect(failed({ minor: 2900, endsNow: true })).toMatchObject({ subject: 'Your payment didn’t go through', email: true, mail: {
+      subject: 'Your £29 payment for Standard didn’t go through',
+      lines: ['We tried to take £29 for your Standard plan, but it didn’t go through.', paused, card,
+        'If you’d rather stop, you can cancel on Plan and usage. Your plan then ends straight away and you won’t be charged.'],
+      action: 'Plan and usage:',
+    } });
+    expect(failed({ minor: 2900, endsNow: false })?.mail?.lines[3])
+      .toBe('If you’d rather stop, you can cancel on Plan and usage. This payment is for the current month, so we may still try to take it.');
+    // paid or cancelled by the time it was read again: not in the app either
+    expect(failed({ minor: null, endsNow: false, settled: true })).toBeNull();
+    // Autumn couldn't be read again
+    expect(failed(null)?.mail).toMatchObject({ subject: 'Your payment for Standard didn’t go through',
+      lines: ['We tried to take your payment for your Standard plan, but it didn’t go through.', paused, card] });
+    // once: not at each read while it is unpaid
+    expect(planNotice(before('past_due'), before('past_due'))).toBeNull();
   });
 
   it('says Standard has started once Stripe has moved it on from the trial, not at the trial’s end', () => {
@@ -69,7 +87,9 @@ describe('planNotice', () => {
     ]);
     // cancelled and unpaid by the time anyone looked: one email, for the cancellation
     expect(planNotice(before('active'), cancelled)).toEqual(notice);
-    expect(planNotice(before('canceling'), cancelled)).toMatchObject({ subject: 'Your payment didn’t go through' });
+    // already cancelled: a note, but no email about carrying on or cancelling
+    expect(planNotice(before('canceling'), cancelled)).toMatchObject({ subject: 'Your payment didn’t go through', email: false });
+    expect(planNotice(before('canceling'), cancelled)?.mail).toBeUndefined();
     // the first payment failed, and the period hasn't moved on from the trial's
     expect(planNotice(before('trialing', trialEnd, trialEnd), before('past_due', trialEnd, trialEnd, true))?.lines[0])
       .toBe('Your Standard plan has been cancelled. It ends on 05/01/2027 and won’t renew.');
@@ -512,10 +532,34 @@ describe('AutumnNotices', () => {
     expect(warn.mock.calls.flat().join(' ')).not.toContain('private');
   });
 
-  it('only uses the bell for a payment that failed', async () => {
+  // OURS (2026-12-28)
+  it('emails the owner about a payment that failed, also when its amount can’t be read, and reads that for nothing else', async () => {
     const { sender, notices } = setup();
-    await notices.changed('org-1', before('active'), before('past_due'));
+    const about = vi.fn(async () => ({ minor: 2900, endsNow: true }));
+    await notices.changed('org-1', before('active'), before('past_due'), new Date(), about);
     expect(sender.inAppNotification).toHaveBeenCalledTimes(1);
+    expect(sender.sendEmail.mock.lastCall?.[1]).toBe('Your £29 payment for Standard didn’t go through');
+    about.mockRejectedValueOnce(new Error('away'));
+    await notices.changed('org-1', before('active'), before('past_due'), new Date(), about);
+    expect(sender.sendEmail.mock.lastCall?.[1]).toBe('Your payment for Standard didn’t go through');
+    about.mockClear();
+    await notices.changed('org-1', before('past_due'), before('active'), new Date(), about);
+    expect(about).not.toHaveBeenCalled();
+  });
+
+  it('tells the owner what was refunded, all of a payment or part of it', async () => {
+    const { repository, sender, notices } = setup();
+    await notices.refunded('org-1', { minor: 2900, of: 2900, currency: 'GBP' });
+    const [, subject, body] = sender.sendEmail.mock.lastCall!;
+    expect(subject).toBe('We’ve refunded £29');
+    expect(body).toContain('We’ve refunded your £29 payment in full, to the card you paid with.');
+    expect(body).toContain('It usually takes 5 to 10 working days to show on your statement, depending on your bank.');
+    vi.stubEnv('OURS_VAT_REGISTERED', 'true');
+    await notices.refunded('org-1', { minor: 933, of: 2900, currency: 'GBP' });
+    expect(sender.sendEmail.mock.lastCall?.[2]).toContain('We’ve refunded £9.33 of your £29 payment, to the card you paid with.');
+    sender.sendEmail.mockClear();
+    repository.closure.mockResolvedValue('closed');
+    await notices.refunded('org-1', { minor: 2900, of: 2900, currency: 'GBP' });
     expect(sender.sendEmail).not.toHaveBeenCalled();
   });
 
