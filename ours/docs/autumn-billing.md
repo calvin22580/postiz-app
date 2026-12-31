@@ -96,13 +96,21 @@ the daily check or the plan screen), the business is told once:
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A cancelled plan was kept, on the plan screen or on Stripe's page: when the next payment is and how much | yes | yes, to the owner | not relied on |
-| A payment failed | yes | no | failed payment |
+| A payment failed | yes, once | yes, once, to the owner: how much, what is paused, how to carry on, and what cancelling does | failed payment, at each try, with a link to change the card |
+| Money was refunded, all of a payment or part of it | yes | yes, to the owner: how much, and when to expect it | not relied on |
 | A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
 | A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
 | They moved to another plan, booked a move or took one back ("The bigger plans") | yes | yes, to the owner: what was paid, what is next and when | receipt, if paid |
 | A plan paid by the year renewed | yes | yes, to the owner: the notice of the new 14 days for a full refund | receipt |
 | The owner cancelled a plan whose first payment, or one for a year, hadn't gone through ("Cancelling a payment that didn't go through") | yes | yes, to the owner: when they cancelled, that the plan has ended and that nothing will be charged | not relied on |
 | The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
+
+The refund email goes when Stripe tells us the money has gone back (`reversals.ts`), whoever
+refunded it, and again, with how much more, when more of the same payment follows,
+also once the first one's entry in `ours_billing_review` is closed (it stays closed). The email about a
+failed payment isn't sent for a plan already cancelled, or when the payment has gone through by then. The notice of the 14 days says nothing about the payment
+beyond what comes back: the law wants it kept apart from other information, so Stripe's
+receipt is what says a payment was taken.
 
 Nothing is sent about a business that is closing or closed. A note or email that
 fails is logged ("Autumn notices: …") and isn't tried again, except a payment

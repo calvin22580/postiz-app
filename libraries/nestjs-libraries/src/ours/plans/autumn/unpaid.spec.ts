@@ -782,6 +782,61 @@ describe('cancelling when the first payment didn’t go through', () => {
   });
 });
 
+describe('the email about a payment that didn’t go through', () => {
+  const failed = { subject: 'Your payment didn’t go through' };
+  it('names the amount, and says cancelling the first one ends the plan with nothing to pay', async () => {
+    const { told, customers } = setup({ row: { status: 'active' } });
+    await customers.sync(org);
+    expect(told[0]).toMatchObject({ ...failed, mail: { subject: 'Your £29 payment for Standard didn’t go through' } });
+    expect((told[0] as { mail?: { lines: string[] } }).mail?.lines[3]).toContain('Your plan then ends straight away and you won’t be charged.');
+  });
+
+  it('leaves out an older plan’s invoice and a declined move, and uses the invoice’s own currency', async () => {
+    const { told, customers } = setup({ row: { status: 'active' }, invoices: [
+      invoice({ id: 'inv_0', stripe_id: 'in_0', status: 'uncollectible', total: 470, created_at: trialEnd - 200 * day }),
+      invoice({ id: 'inv_2', stripe_id: 'in_2', plan_ids: ['ultimate_year'], total: 925 }), invoice({ currency: 'usd' })] });
+    await customers.sync(org);
+    expect(told[0]).toMatchObject({ mail: { subject: expect.stringMatching(/^Your (US)?\$29 payment for Standard/) } });
+  });
+
+  it.each(['it has gone through', 'they have cancelled', 'they have ended the plan'])('isn’t sent when %s by then, nor said in the app', async (since) => {
+    const { told, held, autumn, repository, customers } = setup({ row: { status: 'active' } });
+    const save = repository.save.bind(repository);
+    vi.spyOn(repository, 'save').mockImplementation(async (...args) => {
+      const before = await save(...args);
+      if (since === 'they have cancelled') autumn.sub.canceled_at = now;
+      else if (since === 'they have ended the plan') held.row.refundAskedAt = at(now);
+      else {
+        autumn.invoices[0].status = 'paid';
+        autumn.sub.past_due = false;
+      }
+      return before;
+    });
+    await customers.sync(org);
+    expect(told).toEqual([]);
+  });
+
+  // OURS (2026-12-30)
+  it('is still sent, without an amount, when Autumn lists no plan for a moment', async () => {
+    const { told, autumn, repository, customers } = setup({ row: { status: 'active' } });
+    const save = repository.save.bind(repository);
+    vi.spyOn(repository, 'save').mockImplementation(async (...args) => {
+      const before = await save(...args);
+      autumn.sub.plan_id = 'another';
+      return before;
+    });
+    await customers.sync(org);
+    expect(told).toEqual([expect.objectContaining({ ...failed, mail: expect.objectContaining({ subject: 'Your payment for Standard didn’t go through' }) })]);
+  });
+
+  it('says a later month may still be taken', async () => {
+    const { told, customers } = setup({ plan: { started_at: trialEnd - 38 * day }, row: { status: 'active', planStartedAt: at(trialEnd - 38 * day), trialEndsAt: at(trialEnd - 31 * day), paidFrom: at(trialEnd - 31 * day) },
+      invoices: [invoice({ id: 'inv_0', stripe_id: 'in_0', status: 'paid', created_at: trialEnd - 31 * day }), invoice()] });
+    await customers.sync(org);
+    expect((told[0] as { mail?: { lines: string[] } }).mail?.lines[3]).toContain('This payment is for the current month, so we may still try to take it.');
+  });
+});
+
 describe('cancelling when a later payment didn’t go through', () => {
   const first = invoice({ id: 'inv_0', stripe_id: 'in_0', status: 'paid', created_at: trialEnd - 31 * day });
   const later = { trialEndsAt: at(trialEnd - 31 * day), planStartedAt: at(trialEnd - 38 * day), paidFrom: at(trialEnd - 31 * day) };

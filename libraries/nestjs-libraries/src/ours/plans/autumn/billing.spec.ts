@@ -1255,9 +1255,9 @@ describe('AutumnCustomers and a closed business', () => {
     await customers.sync(org);
     expect(notices.changed).toHaveBeenCalledTimes(1);
     // with when Autumn was read, so the days told are the days saved
-    expect(notices.changed).toHaveBeenCalledWith(org, before, expect.objectContaining({ status: 'none' }), repository.save.mock.lastCall?.[2]);
+    expect(notices.changed).toHaveBeenCalledWith(org, before, expect.objectContaining({ status: 'none' }), repository.save.mock.lastCall?.[2], expect.any(Function));
     // OURS (2026-12-28): so does what an advert led to
-    expect(adResults.planChanged.mock.calls).toEqual(notices.changed.mock.calls);
+    expect(adResults.planChanged.mock.calls).toEqual(notices.changed.mock.calls.map((call) => call.slice(0, 4)));
   });
 
   // OURS (2026-12-23)

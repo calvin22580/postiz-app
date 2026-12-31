@@ -15,7 +15,7 @@ import { autumnMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
 import { findOffer, isOurPlan, offerOf } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
-import { AutumnNotices } from './notices';
+import { AutumnNotices, FailedPayment } from './notices';
 import { AutumnOutbox } from './outbox';
 import { AdResultsService } from '../../ad-results/ad.results.service';
 import { REFUND_CHASE_DAYS, refundEnds } from './agreement';
@@ -438,10 +438,28 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       before = await (unsettled ? this.repository.save(organizationId, plan, readAt, true) : this.repository.save(organizationId, plan, readAt));
     }
     before ??= unseen;
-    if (before) await this.notices.changed(organizationId, before, plan, readAt);
+    if (before) await this.notices.changed(organizationId, before, plan, readAt, () => this.failed(organizationId));
     // OURS (2026-12-28): an advert led to it (ours/ad-results). Never throws.
     if (before) await this.adResults.planChanged(organizationId, before, plan, readAt);
     return plan;
+  }
+
+  // OURS (2026-12-28): what the email about a failed payment says of it (notices.ts).
+  // The plan and its row are read again, so it is told as it is now.
+  private async failed(organizationId: string): Promise<FailedPayment> {
+    const readAt = new Date();
+    const customer = await autumn.billingCustomer(organizationId);
+    const row = await this.repository.find(organizationId);
+    const plan = withTrialEnd(planState(customer, +readAt), row, readAt);
+    // OURS (2026-12-30): Autumn can list no plan for a moment, so what became of the payment isn't known
+    if (plan.status === 'none' && !row?.refundAskedAt) return null;
+    // paid or cancelled since
+    if (plan.status !== 'past_due' || plan.ending || row?.refundAskedAt) return { minor: null, endsNow: false, settled: true };
+    // more than one: they are told of none in particular. Not a move that was declined
+    const [one, another] = unpaid(customer.invoices, plan).filter((i) => i.plan_ids.includes(plan.planId!));
+    return {
+      minor: one && !another ? Math.round(one.total * 100) : null, currency: one?.currency, endsNow: unpaidStart(plan, row, customer.invoices),
+    };
   }
 
   // OURS (2026-12-28): ends a plan whose payment didn't go through (unpaidStart).
