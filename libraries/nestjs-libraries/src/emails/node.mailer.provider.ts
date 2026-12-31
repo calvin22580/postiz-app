@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { EmailInterface } from '@gitroom/nestjs-libraries/emails/email.interface';
+import { COMPANY } from '@gitroom/nestjs-libraries/ours/email/email.layout'; // OURS (2026-12-27)
 import { emailPlainText } from '@gitroom/nestjs-libraries/ours/email/plain.text'; // OURS (2026-11-26)
 import { mailTimeouts } from '@gitroom/nestjs-libraries/ours/email/mail.ready'; // OURS (2026-12-24)
 
@@ -40,6 +41,7 @@ export class NodeMailerProvider implements EmailInterface {
       text: emailPlainText(html), // OURS (2026-11-26): a real plain-text part, not the raw HTML
       html: html, // html body
       ...(headers && { headers }),
+      replyTo: replyTo || COMPANY.contactEmail, // OURS (2026-12-27): a reply reaches our support
     });
 
     return sends;

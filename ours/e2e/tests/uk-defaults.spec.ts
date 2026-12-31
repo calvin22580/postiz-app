@@ -1,5 +1,6 @@
 // UK date defaults and hidden developer screens, seen from a browser set to
-// US English in New York, so nothing here can come from the browser itself.
+// US English in New York, so no format here can come from the browser itself.
+// Only a new owner's time zone does.
 // Needs the stack running without NEXT_PUBLIC_DEFAULT_LOCALE,
 // NEXT_PUBLIC_DEFAULT_TIMEZONE or NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS set.
 import { test, expect } from '@playwright/test';
@@ -7,9 +8,9 @@ import { BACKEND, signUp } from './helpers';
 
 test.use({ locale: 'en-US', timezoneId: 'America/New_York' });
 
-const londonDate = () =>
+const dateIn = (timeZone: string) =>
   new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/London',
+    timeZone,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -33,7 +34,7 @@ test('onboarding skips the Connect Agents step', async ({ page }) => {
   await expect(page.getByText('Connect Your Channels')).toBeVisible();
 });
 
-test('calendar shows DD/MM/YYYY in Europe/London with a 24-hour clock', async ({ page }) => {
+test('calendar shows DD/MM/YYYY and a 24-hour clock in the new owner’s own time zone', async ({ page }) => {
   await signUp(page);
   await page.goto('/launches');
 
@@ -41,18 +42,30 @@ test('calendar shows DD/MM/YYYY in Europe/London with a 24-hour clock', async ({
   await expect(
     page.getByText(/^\d{2}\/\d{2}\/\d{4} - \d{2}\/\d{2}\/\d{4}$/).first()
   ).toBeVisible();
-  // Today is today in London, not New York.
-  await expect(page.getByText(londonDate(), { exact: true }).first()).toBeVisible();
+  // Today is today in New York, and nothing says the times are somebody else's.
+  await expect(page.getByText(dateIn('America/New_York'), { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^Times here are/)).toHaveCount(0);
   // 24-hour clock in the hour column.
   await expect(page.getByText('13:00', { exact: true }).first()).toBeAttached();
   await expect(page.getByText(/^1:00 PM$/)).toHaveCount(0);
 
-  // Settings show the London default and the 24-hour clock.
+  // Settings show their time zone, the London default and the 24-hour clock.
   await page.goto('/settings');
+  await expect(page.locator('select[name="timezone"]')).toHaveValue('America/New_York');
   await expect(page.locator('select[name="timezone"] option[value=""]')).toHaveText(
     'Automatic (Europe/London)'
   );
   await expect(page.locator('select[name="metric"]')).toHaveValue('GLOBAL');
+
+  // The default is theirs to choose, and the calendar then says whose times it shows.
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.locator('select[name="timezone"]').selectOption(''),
+  ]);
+  await expect(page.locator('select[name="timezone"]')).toHaveValue('');
+  await page.goto('/launches');
+  await expect(page.getByText('Times here are London time.')).toBeVisible();
+  await expect(page.getByText(dateIn('Europe/London'), { exact: true }).first()).toBeVisible();
 });
 
 test('settings hide the developer screens', async ({ page }) => {

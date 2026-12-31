@@ -86,6 +86,7 @@ const MetricComponent = () => {
             interpolation: { escapeValue: false },
           })}
         </option>
+        {timezone && !timezoneOptions.some((zone) => zone.tzCode === timezone) && <option value={timezone}>{timezone}</option>}{/* OURS (2026-12-28): a browser's older name for one, such as Asia/Calcutta */}
         {timezoneOptions.map((zone) => (
           <option key={zone.tzCode} value={zone.tzCode}>
             {zone.label}

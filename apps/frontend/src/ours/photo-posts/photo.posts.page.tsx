@@ -125,26 +125,20 @@ const Choices: FC<{
   const chosen = data.channels.filter((c) => !c.why && channels.includes(c.id));
   const missing = data.channels.filter((c) => c.why && channels.includes(c.id));
   const [open, setOpen] = useState(!chosen.length);
-  // two Pages have the same logo
-  const named = chosen.some((c) => hasTwin(c, data.channels));
   const box = 'mt-[2px] h-[18px] w-[18px] shrink-0 accent-btnPrimary';
   return (
     <div className="flex flex-col gap-[14px]">
+      <p className="-mb-[4px] text-[15px] font-[600] leading-[1.4] [overflow-wrap:anywhere]" data-testid="photo-posts-where">
+        {chosen.length ? `On ${placesOf(chosen, data.channels)}` : 'Choose where these go'}
+      </p>
       <div className="flex items-center gap-[10px]">
         <div className="flex shrink-0 gap-[6px]">
           {chosen.slice(0, 5).map((c) => (
             <ChannelIcon key={c.id} {...c} />
           ))}
         </div>
-        <span className="min-w-0 flex-1 text-[15px] leading-[1.4] [overflow-wrap:anywhere]">
-          {(named || !chosen.length) && (
-            <span className="block font-[600]" data-testid="photo-posts-where">
-              {chosen.length ? `On ${placesOf(chosen, data.channels)}` : 'Choose where these go'}
-            </span>
-          )}
-          <span data-testid="photo-posts-summary">
-            {EVERY[everyDays]}, from {from ? newDayjs(`${from}T12:00`).format('ddd D MMM') : 'your next free day'}{askAll ? ', once you’ve said yes to each' : ''}
-          </span>
+        <span className="min-w-0 flex-1 text-[15px] leading-[1.4]" data-testid="photo-posts-summary">
+          {EVERY[everyDays]}, from {from ? newDayjs(`${from}T12:00`).format('ddd D MMM') : 'your next free day'}{askAll ? ', once you’ve said yes to each' : ''}
         </span>
         <button type="button" aria-expanded={open} className={clsx(textLink, 'text-[15px] font-[600]')} data-testid="photo-posts-change" onClick={() => setOpen(!open)}>
           {open ? 'Close' : 'Change'}
@@ -656,6 +650,13 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const held = batch.posts.filter((p) => p.held && !p.held.unused);
   const unused = batch.posts.filter((p) => p.held?.unused);
   const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
+  // also those the owner has answered, which come back written
+  const asked = all.flatMap((b) => b.posts.filter((p) => p.held && !p.held.unused));
+  // for certain: one that has gone out may repeat, and an answer still loading may be scheduled
+  const noneYet = !everyone.length && !batch.again.length && asked.length > 0;
+  const leaveAll = noneYet && asked.length > 1;
+  // what they were asked is no longer what it would do
+  useEffect(() => setSure(false), [leaveAll]);
   const { data: usual } = usePhotoPosts();
   const on = everyone.flatMap((p) => p.channels.filter((c) => c.date && c.state !== 'removed'));
   const places = placesOf(on, [...(usual?.on ? usual.channels : []), ...on]);
@@ -681,8 +682,13 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
                 ? 'Nothing is scheduled now'
                 : batch.replaces
                   ? 'This one isn’t scheduled yet'
-                  : 'Nothing is scheduled yet'}
+                  : !asked.length
+                    ? 'Nothing is scheduled yet'
+                    : asked.every((p) => p.held!.question)
+                      ? count(asked.length, 'post needs a quick answer', 'posts need a quick answer')
+                      : count(asked.length, 'post needs a quick look', 'posts need a quick look')}
         </Heading>
+        {noneYet && !batch.replaces && <p className="text-[16px] text-textItemBlur">Nothing is scheduled yet.</p>}
         {places && <p className="text-[16px] text-textItemBlur [overflow-wrap:anywhere]">{`On ${places}`}</p>}
       </div>
       {unsaid.length > 0 && (
@@ -745,12 +751,12 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         ) : (
           <span />
         )}
-        {(waiting.length > 0 || batch.again.length > 0) &&
+        {(waiting.length > 0 || batch.again.length > 0 || leaveAll) &&
           (sure ? (
             <span ref={intoView} className="flex flex-wrap items-center gap-[16px]">
-              Take them all off your calendar?
+              {leaveAll ? 'Leave out all of these?' : 'Take them all off your calendar?'}
               <button type="button" className={clsx(textLink, 'font-[600]')} disabled={busy} onClick={undoAll} data-testid="photo-posts-undo-yes">
-                {busy ? 'Undoing' : 'Yes, undo all'}
+                {busy ? (leaveAll ? 'One moment' : 'Undoing') : leaveAll ? 'Yes, leave them out' : 'Yes, undo all'}
               </button>
               <button type="button" className={textLink} disabled={busy} onClick={() => setSure(false)}>
                 Keep them
@@ -758,7 +764,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
             </span>
           ) : (
             <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => setSure(true)} data-testid="photo-posts-undo">
-              Undo all
+              {leaveAll ? 'Leave them all out' : 'Undo all'}
             </button>
           ))}
       </div>

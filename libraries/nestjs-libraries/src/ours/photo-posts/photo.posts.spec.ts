@@ -444,7 +444,7 @@ const world = async () => {
     { assertActive: async (): Promise<void> => undefined } as never,
     { logCall: async (org: string, feature: string) => void w.logged.push(`${org} ${feature}`) } as never,
     // each photo is a file of its own
-    { read: async (path: string) => w.files.get(path) || Buffer.concat([jpeg, Buffer.from(path)]), remove: async (path: string) => void w.removed.push(path) } as never,
+    { read: async (path: string) => w.files.get(path) || Buffer.concat([jpeg, Buffer.from(path)]), remove: async (_: string, path: string) => void w.removed.push(path) } as never,
     {
       saveToMediaLibrary: vi.fn(async () => {
         await w.onCopy?.();

@@ -15,7 +15,7 @@ Your assistant may request read and write access together. You choose what this 
 - For **read-only**, choose **Allow access** with no ticks. The app and its provider can receive team data including unpublished posts, settings, channels, media links and shared business facts. You can read existing drafts. New drafts stay in chat.
 - For one draft, tick only **Allow draft saves** if offered. The label adds **and destination lookups** for Discord channel lookups. Leave both optional extras off.
 - **Import pictures and videos from public links** (`uploadFromUrlTool`). The source gets a request. Anyone with the link can view the copy. Adjusting it can replace the imported file.
-- **Permanently delete waiting drafts** (`deleteWaitingAssistantDraft`). This covers drafts saved for this business by any assistant, including past connections, and their replies. There is no undo. Imported media and shortened links remain.
+- **Permanently delete waiting drafts** (`deleteWaitingAssistantDraft`). This covers drafts saved for this business by any assistant, including past connections, and their replies. There is no undo. Imported media remains.
 
 Each extra needs draft saves and a separate tick. Unticking saves clears both choices. Leave both off unless you want them. The skill imports or deletes only when you ask. If saving bundles import and deletion, choose **Cancel**. A prompt cannot limit permissions. Cancel leaves existing connections unchanged. Closing after approval won’t undo it. If your session, business or permissions change, reload and review them again.
 
@@ -29,7 +29,7 @@ After approval, start a new session and refresh the tool list. Only `saveDraftsF
 
 ## Review one draft
 
-Give permission before a destination lookup. Checks may fetch attachment URLs more than once. Shortening can send eligible URLs and the business ID to a configured service and create redirects that cannot be undone here, even on failure. The starter keeps shortening off. Channel rules can still remove links. Saving can stop a running workflow with the saved post ID. It starts no publishing workflow.
+Give permission before a destination lookup. Checks may fetch attachment URLs more than once. Channel rules can still remove links. Saving can stop a running workflow with the saved post ID. It starts no publishing workflow.
 
 Confirm the exact words, business, account, channel, destination, settings, links, media, local date, time and time zone separately before saving. Confirm again after any change. Each draft is one post without replies. The time is a suggestion. The assistant cannot approve, schedule or publish.
 
