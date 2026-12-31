@@ -29,7 +29,7 @@ export const useBrandKit = () => {
 
 // Images come back as data URLs rather than object URLs: nothing to free by
 // hand, and an older version still in SWR's cache keeps working.
-const toDataUrl = (blob: Blob) =>
+export const toDataUrl = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));

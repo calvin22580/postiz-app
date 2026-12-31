@@ -141,6 +141,8 @@ export interface CaptionWeekResponse {
   nextWeekStart: string;
   // Older servers omit this. Never infer it from saved drafts or rewrites.
   nextWeekUsesTemplates?: boolean;
+  // posts can be approved by a link; left out while that is switched off
+  approvalLinks?: boolean;
   organizationId: string;
 }
 
