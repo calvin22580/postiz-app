@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import { EmailInterface } from '@gitroom/nestjs-libraries/emails/email.interface';
+import { COMPANY } from '@gitroom/nestjs-libraries/ours/email/email.layout'; // OURS (2026-12-27)
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_132');
 
@@ -20,7 +21,7 @@ export class ResendProvider implements EmailInterface {
       to,
       subject,
       html,
-      ...(replyTo && { reply_to: replyTo }),
+      reply_to: replyTo || COMPANY.contactEmail, // OURS (2026-12-27): a reply reaches our support
       ...(headers && { headers }),
     });
 
