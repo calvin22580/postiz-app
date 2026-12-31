@@ -5,12 +5,14 @@
 import { FC, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { X_POSTS_A_MONTH } from '@gitroom/nestjs-libraries/ours/x/x.posts';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { COUNTRIES, EEA } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
 import { AutumnPlan, readAutumnPlan, useAutumnPlan } from './plans.hooks';
 import { BookedMove, ChangePlan, OfferPicker } from './autumn.offers';
+import { planPath } from '@gitroom/frontend/ours/sign-in/checkout.return';
 import { useCurrentPage } from './plan.actions';
 import { Button, Card, formatDate, money, Notice, Shell } from './plan.ui';
 
@@ -129,10 +131,28 @@ const Country: FC<{ data: AutumnPlan; plan: string; value: string; onChange: (co
 };
 
 type Action = 'start' | 'cancel' | 'refund' | 'resume' | 'billing' | 'move' | 'stay';
+// the plan they had then, and the one asked for (move, and start when there is a choice)
+type Asked = { from: string | null; to?: string };
+// OURS (2026-12-28): whether the plan shows that an action went through, when its
+// answer was lost. Only what was asked for counts: the plan may have changed otherwise.
+const wentThrough = (action: Action, plan: AutumnPlan, { from, to }: Asked) => {
+  const over = plan.over || !['trialing', 'active', 'past_due', 'canceling'].includes(plan.status);
+  switch (action) {
+    case 'start': return ['trialing', 'active', 'past_due'].includes(plan.status) && (!to || plan.planId === to);
+    case 'cancel': return plan.ending || over;
+    // only once the request is recorded: a plan can end without one
+    case 'refund': return plan.over;
+    case 'resume': return !plan.ending && !over;
+    case 'move': return !!to && (plan.planId === to || plan.next?.id === to);
+    case 'stay': return plan.planId === from && !plan.next && !plan.ending && !over;
+    default: return false;
+  }
+};
 
 // Runs one action at a time for the business the page was opened for. A
 // redirect goes to Stripe's page; anything else shows the plan as the server
-// now has it. A refusal reads the plan again, since it has likely changed.
+// now has it. A refusal reads the plan again, since it has likely changed, and
+// so does an answer that never came, since it may have gone through.
 const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRefused: () => void) => {
   const fetch = useFetch();
   const current = useCurrentPage();
@@ -141,10 +161,13 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
   const [message, setMessage] = useState<string | null>(null);
   // which action the message is about
   const [about, setAbout] = useState<Action | null>(null);
+  // its answer was lost
+  const [lost, setLost] = useState<Asked | null>(null);
 
-  const done = (text: string | null) => {
+  const done = (text: string | null, unanswered: Asked | null = null) => {
     running.current = false;
     setMessage(text);
+    setLost(unanswered);
     setBusy(null);
   };
 
@@ -166,6 +189,28 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
     const failure = action === 'billing'
       ? 'We couldn’t open your billing page. Please try again.'
       : 'We couldn’t update your plan. Please try again.';
+    // no answer: shows the plan as it now is, or leaves the page as it was when
+    // that can't be read either
+    const unanswered = async (text: string) => {
+      const asked = { from: data.planId, to: (body as { plan?: string } | undefined)?.plan };
+      let through = false;
+      if (action !== 'billing') {
+        try {
+          const res = await fetch('/ours/plan/subscription');
+          const now = res.ok && current.current ? await readAutumnPlan(res, data.organizationId) : null;
+          if (now && current.current) {
+            onChanged(now);
+            through = wentThrough(action, now, asked);
+          }
+        } catch (e) {
+          if (current.current && e instanceof BusinessSwitchedError) onRefused();
+        }
+      }
+      if (!current.current) return false;
+      done(through ? null : text, asked);
+      return through;
+    };
+    let answered = false;
     try {
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
@@ -173,6 +218,8 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       if (!current.current) return false;
       if (!res.ok) {
         const text = (await readError(res)) || failure;
+        if (!current.current) return false;
+        if (res.status >= 500) return unanswered(text);
         if (res.status === 409) onRefused();
         done(text);
         return false;
@@ -184,6 +231,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
         return false;
       }
       const next = await readAutumnPlan(res, data.organizationId);
+      answered = true;
       if (!current.current) return false;
       if (!next) throw new Error('No plan');
       if (next.redirect !== undefined) {
@@ -196,6 +244,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       return true;
     } catch (e) {
       if (!current.current) return false;
+      if (!answered && !(e instanceof BusinessSwitchedError)) return unanswered(failure);
       // a switched business: reading again shows the reload notice instead
       if (e instanceof BusinessSwitchedError) onRefused();
       done(e instanceof BusinessSwitchedError ? 'Your business has changed. Reload the page.' : failure);
@@ -212,7 +261,9 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
     return () => window.removeEventListener('pageshow', restored);
   }, []);
 
-  return { busy, message, about, run, running };
+  // read later (back online, say): it went through after all
+  const stale = lost && about && wentThrough(about, data, lost);
+  return { busy, message: stale ? null : message, about, run, running };
 };
 
 const CurrentPlan: FC<{
@@ -221,14 +272,29 @@ const CurrentPlan: FC<{
   onRefused: () => void;
   // back from paying, still waiting for the plan to show it
   confirming: boolean;
-}> = ({ data, onChanged, onRefused, confirming }) => {
+  unconfirmed: boolean;
+  // the plan they pressed on our website, picked for them until they pick another
+  picked: string | null;
+  setPicked: (id: string | null) => void;
+}> = ({ data, onChanged, onRefused, confirming, unconfirmed, picked, setPicked }) => {
   const { busy, message, about, run, running } = useAction(data, onChanged, onRefused);
   const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy, over, endsNow } = data;
   const can = data.canManage && data.current;
   const canStart = can && data.salesOpen;
-  // OURS (2026-12-24): the plan being chosen, when there is more than one
-  const [picked, setPicked] = useState<string | null>(null);
-  const offer = status === 'none' ? data.offers.find(({ id }) => id === picked) ?? data.offers[0] : undefined;
+  // kept in the address, so a reload or Back from Stripe opens on the same one
+  const pick = (id: string | null) => {
+    setPicked(id);
+    if (id) window.history.replaceState(window.history.state, '', planPath(id));
+  };
+  // OURS (2026-12-27): someone who chose on our website sees that plan, and the
+  // others only when they ask, so the start button isn't a long way down a phone
+  const [choosing, setChoosing] = useState(!data.offers.some(({ id }) => id === picked));
+  const others = () => {
+    setChoosing(true);
+    // the button has gone: on to the plan that is picked, for the keyboard too
+    setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="plan-current"] input:checked')?.focus());
+  };
+  const offer = status === 'none' || status === 'setting-up' ? data.offers.find(({ id }) => id === picked) ?? data.offers[0] : undefined;
   const name = offer?.name ?? data.planName ?? 'Standard';
   const agreement = offer ? offer.agreement : data.agreement;
   const { interval } = offer ?? data;
@@ -278,14 +344,15 @@ const CurrentPlan: FC<{
     let ok = false;
     try {
       ok = await deleteDialog(
-        endsNow
-          ? 'Your plan ends now and you won’t be charged. ' +
-            'New scheduling and channel connections pause straight away. We’ll still try to publish posts you’ve already scheduled unless you cancel them.'
+        (endsNow
+          ? 'Your plan ends now and you won’t be charged. New scheduling and channel connections pause straight away.'
           : status === 'past_due'
           ? `${name} ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. ` +
             `Your last payment didn’t go through. It’s for the current ${interval}, so we may still try to take it.`
           : `${name} stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged${status === 'trialing' ? '' : ' again'}. ` +
-            'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
+            'After that, new scheduling and channel connections pause. You can keep your plan any time before then.') +
+          // nothing asks for a plan when a queued post goes out, after a failed payment too
+          ' We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
         withdraws && status === 'trialing' ? 'Confirm withdrawal' : 'Cancel my plan',
         `Cancel ${name}?`,
         'Keep my plan',
@@ -297,22 +364,33 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false, endsNow ? { endsNow } : undefined);
   };
 
+  const starting = status === 'none' && canStart && data.trialOffer !== null && !closed && !unconfirmed;
+  const canMove = can && data.salesOpen && data.offers.length > 0 && !over && !ending && !next && status === 'active';
   const noPlan = over || status === 'none' || status === 'unavailable' || status === 'setting-up';
+  const covers = data.photoPosts ? 'turn photos of your work into posts, or write your own' : 'schedule your own posts in Calendar';
 
   return (
     <>
     <Card testId="plan-current" className="gap-[14px]">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
-          <span className="text-[13px] text-textItemBlur">Your plan</span>
+          {!starting && <span className="text-[13px] text-textItemBlur">Your plan</span>}
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
-            {noPlan
+            {/* a new owner is about to start one, not missing one */}
+            {starting
+              ? `Start your ${data.trialOffer}-day free trial`
+              : status === 'setting-up' || confirming
+              ? 'Almost ready'
+              : noPlan
               ? 'No plan'
               : status === 'trialing' ? `${name}, free trial` : name}
           </h2>
           <p className="text-[14px] text-textItemBlur">
-            {noPlan ? `${name} lets you schedule your own posts in Calendar` : 'Schedule your own posts in Calendar'}
+            {noPlan ? `${name} lets you ${covers}` : `${covers[0].toUpperCase()}${covers.slice(1)}`}
             {offer?.channels ?? data.channels ? `, with up to ${offer?.channels ?? data.channels} connected channels` : ''}.
+          </p>
+          <p className="text-[14px] text-textItemBlur" data-testid="plan-x-posts">
+            Up to {X_POSTS_A_MONTH} X posts a month, without links for now.
           </p>
         </div>
         <span className="text-[15px]">
@@ -426,7 +504,9 @@ const CurrentPlan: FC<{
       )}
 
       {status === 'none' && !confirming && canStart && agreement && <>
-        {offer && <OfferPicker data={data} offers={data.offers} value={offer.id} onChange={setPicked} label="Choose a plan" />}
+        {offer && (choosing
+          ? <OfferPicker data={data} offers={data.offers} value={offer.id} onChange={pick} label="Choose a plan" />
+          : <div><Button onClick={others} testId="plan-choose-other">Choose a different plan</Button></div>)}
         <Country data={data} plan={name} value={country} onChange={setCountry} />
         {!closed && <Agreement agreement={agreement} />}
       </>}
@@ -467,13 +547,13 @@ const CurrentPlan: FC<{
           )}
         </div>
       )}
-      {message && about !== 'move' && (
+      {message && (about !== 'move' || !canMove) && (
         <div role="alert" className="text-[14px]" data-testid="plan-action-message">
           {message}
         </div>
       )}
     </Card>
-    {can && data.salesOpen && data.offers.length > 0 && !over && !ending && !next && status === 'active' && (
+    {canMove && (
       <ChangePlan
         data={data}
         pays={pays}
@@ -520,10 +600,14 @@ export const AutumnPlanScreen: FC<{
   orgId: string;
   viewerId?: string;
   returned: string | null;
-}> = ({ orgId, viewerId, returned }) => {
+  choose?: string | null;
+}> = ({ orgId, viewerId, returned, choose = null }) => {
   const router = useRouter();
   const [waitedEnough, setWaitedEnough] = useState(false);
   const [checkedUpdate, setCheckedUpdate] = useState(false);
+  // OURS (2026-12-24): the plan being chosen, when there is more than one.
+  // Kept here, so "Try again" after a failed read doesn't bring back an earlier one.
+  const [picked, setPicked] = useState(choose);
   // Back from Stripe, or just signed up: read again until the plan shows it.
   const { data, error, mutate } = useAutumnPlan(orgId, viewerId, (latest) => {
     if (latest?.status === 'setting-up') return waitedEnough ? 0 : 5000;
@@ -550,7 +634,7 @@ export const AutumnPlanScreen: FC<{
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="plan-heading">
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="plan-heading">
           Plan and usage
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">What your plan includes and how you pay for it.</p>
@@ -588,12 +672,12 @@ export const AutumnPlanScreen: FC<{
                   ? 'We haven’t confirmed your payment yet. Please refresh in a minute or get in touch before paying again.'
                   : 'Thank you. We’re setting up your plan, which takes a moment.'}
               {data.status === 'trialing' && (
-                <>
-                  {' '}
-                  <a href="/launches?onboarding=true" className="underline" data-testid="plan-connect-channel">
-                    Connect your first channel
-                  </a>
-                </>
+                <a
+                  href="/launches?onboarding=true" data-testid="plan-connect-channel"
+                  className="mt-[12px] flex min-h-[44px] w-fit items-center rounded-[10px] bg-btnPrimary px-[22px] text-[15px] font-[600] text-white focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 mobile:w-full mobile:justify-center"
+                >
+                  Connect your first channel
+                </a>
               )}
             </Notice>
           )}
@@ -610,6 +694,9 @@ export const AutumnPlanScreen: FC<{
           <CurrentPlan
             data={data}
             confirming={confirming}
+            unconfirmed={returned === 'success'}
+            picked={picked}
+            setPicked={setPicked}
             onChanged={(next) => mutate(next, { revalidate: false })}
             onRefused={() => mutate()}
           />

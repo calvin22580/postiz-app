@@ -166,13 +166,13 @@ export const trades = [
     slug: 'tradespeople',
     group: 'Home and property',
     one: 'a tradesperson',
-    also: ['plumber', 'electrician', 'builder', 'heating engineer', 'gas engineer', 'boiler', 'roofer', 'roofing', 'plasterer', 'painter', 'decorator', 'joiner', 'carpenter', 'tiler', 'kitchen fitter', 'bathroom fitter', 'locksmith', 'handyman'],
-    related: ['builders', 'garages'],
+    also: ['plumber', 'builder', 'heating engineer', 'gas engineer', 'boiler', 'roofer', 'roofing', 'plasterer', 'painter', 'decorator', 'joiner', 'carpenter', 'tiler', 'kitchen fitter', 'bathroom fitter', 'locksmith', 'handyman'],
+    related: ['electricians', 'builders'],
     name: 'Plumbers, electricians and other trades',
     short: 'Finished jobs, seasonal reminders and the rules on logos and reviews.',
-    title: 'Social media for tradespeople: what to post | Kanosena',
+    title: 'Social media for tradesmen and tradespeople: posts to copy',
     description:
-      'Plan social posts around jobs and seasonal reminders. A sample calendar and advertising rules for UK plumbers, electricians, builders and roofers.',
+      'Six social media posts for UK plumbers, builders and other trades to copy and fill in, with when to post them and the rules on logos and reviews.',
     h1Html: '<span class="hl">Social media</span> for plumbers, electricians and builders',
     lede:
       'A winter service reminder can go in the calendar before the first cold spell. See how to fit practical tips and examples of finished jobs around it.',
@@ -189,9 +189,12 @@ export const trades = [
       ['January and February', 'Cold snaps bring frozen pipes and boiler breakdowns. Practical tips earn trust.'],
       ['March to May', 'Spring is when people plan extensions, gardens, decorating and outdoor work.'],
       ['June to August', 'Good weather for roofing and exterior work, and for getting quotes in before autumn.'],
-      ['September', 'Gas Safety Week runs each September: a good moment for safety reminders if you are Gas Safe registered.'],
+      ['Mid September', 'Gas Safety Week was 14 to 20 September in 2026. Check the new dates, then post safety reminders if you are Gas Safe registered.'],
       ['October and November', 'Boiler services before winter, gutter checks, and bleeding radiators when the heating goes on.'],
       ['December', 'Christmas hours, emergency cover, and when you are back after the holidays.'],
+    ],
+    yearSrc: [
+      ['Gas Safety Week 2026 (Registered Gas Engineer)', 'https://registeredgasengineer.co.uk/?p=15621'],
     ],
     rules: [
       {
@@ -201,7 +204,7 @@ export const trades = [
       },
       {
         h: 'Gas work needs Gas Safe registration',
-        p: 'Engineers doing gas work in people’s homes must be on the Gas Safe Register, the only scheme approved under the Gas Safety (Installation and Use) Regulations 1998.',
+        p: 'In Great Britain, engineers doing gas work in people’s homes must be on the Gas Safe Register, the only scheme approved under the Gas Safety (Installation and Use) Regulations 1998.',
         src: ['Membership logos and claims of approval (Business Companion)', 'https://businesscompanion.info/en/quick-guides/fair-trading/membership-logos-and-claims-of-approval'],
       },
       {
@@ -224,6 +227,7 @@ export const trades = [
       ],
     },
     faq: [
+      ['Which social media is best for tradesmen?', 'Start with a Facebook Page, where local homeowners can check your number, area and reviews. Add Instagram if your work looks good in photos. Two posts a week is plenty.'],
       ['Can I plan posts between jobs?', 'Yes. Write up a job while the details are fresh, then choose a time when you can take enquiries.'],
       ['Should I include a trade badge?', 'Check your registration is current and covers the work shown before using a scheme logo.'],
       ['Can I post to my business Facebook Page?', 'Yes. In Calendar, connect your Page under Add Channel, then select it when you create a post.'],
@@ -426,12 +430,12 @@ export const trades = [
       },
       {
         h: 'Don’t promise results',
-        p: 'The GDC says advertising must not mislead or create an unjustified expectation about results. When you promote a treatment on social media, make clear it may not suit every patient.',
+        p: 'The GDC says advertising must not mislead or create an unjustified expectation about results. When you promote a treatment on social media, say that it may not suit every patient and depends on a satisfactory assessment.',
         src: ['Guidance on advertising (General Dental Council)', 'https://www.gdc-uk.org/standards-guidance/standards-and-guidance/gdc-guidance-for-dental-professionals/guidance-on-advertising'],
       },
       {
         h: 'Show GDC numbers',
-        p: 'The GDC expects advertising to include the dental professional’s GDC registration number, including on websites where they are named.',
+        p: 'If an advert names a dental professional, it must include their GDC registration number. On a website that names them, also show their qualification and the country it’s from.',
         src: ['Guidance on advertising (General Dental Council)', 'https://www.gdc-uk.org/standards-guidance/standards-and-guidance/gdc-guidance-for-dental-professionals/guidance-on-advertising'],
       },
       {
@@ -451,7 +455,7 @@ export const trades = [
     faq: [
       ['How should I describe our team?', 'Use the names and titles you’ve checked against the register. Check again if the team changes.'],
       ['Do I need clinical photos?', 'A text update on a Facebook Page can cover practice hours or what to bring to a first appointment.'],
-      ['Which accounts can I use?', 'You can connect Facebook Pages, Instagram professional accounts linked to a Facebook Page, Bluesky, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server.'],
+      ['Which accounts can I use?', 'You can connect Facebook Pages, Instagram professional accounts linked to a Facebook Page, Bluesky, X, Telegram channels and groups, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server.'],
     ],
   },
   {
@@ -639,7 +643,7 @@ export const trades = [
       },
       {
         h: 'In England, your current waste registration will end',
-        p: 'An upper-tier registration lasts until it expires, and then you’ll need a permit or an exemption. A lower-tier one has no expiry date. The government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption.',
+        p: 'An upper-tier registration lasts until it expires, and then you’ll need a permit or an exemption. A lower-tier one has no expiry date, so the government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption.',
         src: ['Reforming the waste carrier system (GOV.UK)', 'https://www.gov.uk/government/publications/reforming-the-waste-carrier-broker-and-dealer-system/reforming-the-waste-carrier-broker-and-dealer-system'],
       },
       {
@@ -842,6 +846,13 @@ export const trades = [
         h: 'In Scotland, show your licence number',
         p: 'Any advert for a short-term let must show the licence number, the most guests allowed and the energy rating, if you need to have one. That covers adverts online and in print, so include them in posts.',
         src: ['Short-term lets licensing: guidance for hosts (Scottish Government)', 'https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/5/'],
+      },
+      {
+        h: 'Check whether you have to register',
+        p: 'In Wales, you must register with the Welsh Revenue Authority by 31/03/2027 if you take bookings for 31 nights or less, and that includes B&Bs and holiday lets. England’s register for short-term lets opens on 23/03/2027. The government has said it won’t affect hotels, hostels or B&Bs. It hasn’t said when registering becomes compulsory, so check GOV.UK if you run a holiday let. In Northern Ireland, you need a Tourism NI certificate before you take guests.',
+        src: ['Register your visitor accommodation in Wales (Welsh Government)', 'https://www.gov.wales/register-visitor-accommodation-wales'],
+        src2: ['Short-term lets, 17/12/2026 (Hansard)', 'https://hansard.parliament.uk/commons/2026-12-17/debates/74BF4DE5-B5C2-418D-8FBC-592F8F35848B/Short-TermLetsRegulation'],
+        src3: ['Tourist accommodation in Northern Ireland (GOV.UK)', 'https://www.gov.uk/tourist-accommodation-certification-northern-ireland'],
       },
       {
         h: 'Got an energy certificate? Show the rating',

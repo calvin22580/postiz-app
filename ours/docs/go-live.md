@@ -56,9 +56,10 @@ and cancelling"; item 2 names the real button, "Cancel plan". The site also says
    test has worked. `stripe-rollout.md` ("The first-customer journey") says Page
    posting stays off for every new business: true of the old path only. A
    workspace that already carries the hold keeps it (one does). New sign-ups can
-   connect only Facebook, Instagram, Tumblr, Discord, Bluesky, WordPress and
-   Listmonk, before and after paying, so none can use X, which costs us per post
-   (`trial.channel.service.ts`, checked 23/12/2026).
+   connect only Facebook, Instagram, X, Tumblr, Discord, Bluesky, WordPress and
+   Listmonk, before and after paying (`trial.channel.service.ts`). X costs us per
+   post, so each workspace has 100 a month, without links
+   (`platform-review/x.md`, "What a workspace gets").
 3. **Which ways to pay?** Answered on 23/12/2026: cards, Apple Pay, Google Pay
    and Link, set in A5. All four have been tried on the test side.
 4. **Will Calvin make the first purchase himself** (£29, refunded after)? It is
@@ -280,7 +281,7 @@ without asking.
    just before, so both sites say it. Its reminders can follow later.
 7. One supervised test sign-up (it uses a place for good), cancelled once its
    payment reminder has arrived. A workspace made by signing up can't connect
-   TikTok, X or Threads. When
+   TikTok or Threads. When
    connecting Facebook or Instagram, leave every tick already in Facebook's window
    as it is, or Meta's review account loses its access. Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those

@@ -47,8 +47,12 @@ RUN pnpm install --package-import-method=copy \
 # the file optional (start.sh, unchanged, keeps the COPY valid without it):
 # without it the link opens the repository. Copied after the install, so a new
 # commit does not invalidate the cached install layer.
+# OURS (2026-12-28): NEXT_PUBLIC_OURS_SMALL_PICTURES makes the media library ask
+# Cloudflare for small copies of its pictures. It shows the full ones while
+# Transformations is off for the zone (ours/speed/small.picture.ts).
 COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/source-commit.tx[t] /app/ours/deploy/cloudflare/
 RUN NEXT_PUBLIC_SOURCE_COMMIT="$(cat ours/deploy/cloudflare/source-commit.txt 2>/dev/null)" \
+    NEXT_PUBLIC_OURS_SMALL_PICTURES=https://media.kanosena.com \
     NODE_OPTIONS="--max-old-space-size=4096" pnpm run build \
  && find /app -xdev -type f -links +1 -exec sh -c 'for f; do cp -p "$f" "$f.unlink" && mv -f "$f.unlink" "$f"; done' sh {} + \
  && echo "hard-linked files after build: $(find /app /usr/local -xdev -type f -links +1 | wc -l)"

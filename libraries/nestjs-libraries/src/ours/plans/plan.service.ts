@@ -55,7 +55,7 @@ import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 // OURS (2026-12-21): the local copy of each workspace's Autumn plan (step 7)
 import { AutumnRepository } from './autumn/autumn.repository';
 import { biggerPlansOnSale, offersOnSale } from './autumn/offers';
-import { type AutumnAccess, autumnPlan, autumnStopped } from './autumn/access';
+import { type AutumnAccess, autumnPlan, autumnStopped, paymentFailed } from './autumn/access';
 import { features, hasFeature } from './autumn/validation';
 
 dayjs.extend(utc);
@@ -86,6 +86,9 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
   'two-plans': 'This customer has two plans, and both carry on until a person ends one. Until then they could pay twice, and ' +
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
     'end or refund anything.',
+  'closed-account': 'This customer deleted their account, and a plan was paid for afterwards. It renews until a person ends it, ' +
+    'and they can’t sign in to cancel. Today: if a move to another plan is booked, take it back in Autumn’s dashboard first. Then, in Stripe, end the plan (Immediately, No refund), ' +
+    'then refund in full what was paid after the account was deleted, or void an invoice that is still unpaid (ours/docs/autumn-billing.md, “A plan on a deleted account”).',
 };
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.
@@ -482,12 +485,16 @@ export class PlanService {
     if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true };
     // in Autumn, or brought over at the next plan check: our scheduler
     // plans are the only ones there
-    const inAutumn = autumnMode() && !!this._autumn &&
-      (!!(await this._autumn.find(orgId)) || (await this._autumn.importable(orgId)));
+    const copy = autumnMode() && this._autumn ? await this._autumn.find(orgId) : null;
+    const inAutumn = !!copy || (autumnMode() && !!this._autumn && (await this._autumn.importable(orgId)));
     const plan = inAutumn
       ? SCHEDULER_STANDARD
       : (await this.planFor(orgId, (await this._planRepository.getPlan(orgId))?.plan ?? TRIAL_PLAN_KEY)).plan;
-    return { weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0 };
+    return {
+      weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0,
+      // OURS (2026-12-27): only sent while it is true, for the calendar's notice
+      ...(copy && paymentFailed(autumnPlan(copy, new Date()).row.billedBy) && { paymentFailed: true }),
+    };
   }
 
   // Takes one unit of a monthly allowance, or explains in plain words why
@@ -1119,7 +1126,7 @@ export class PlanService {
         this._emailService.sendEmail(
           to,
           `Billing review needed: ${note.kind}`,
-          (note.kind === 'two-plans' ? '<p>A customer’s billing needs a person to look at it.</p>'
+          (note.kind === 'two-plans' || note.kind === 'closed-account' ? '<p>A customer’s billing needs a person to look at it.</p>'
             : '<p>A payment needs a person to look at it. Nothing more happens to it by itself.</p>') +
             // OURS (2026-12-21): advice for Autumn's disputes (autumn/reversals.ts)
             (note.advice ? `<p><strong>${REVIEW_ADVICE[note.advice]}</strong></p>` : '') +

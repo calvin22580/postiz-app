@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { isPhotoPostsEnabled } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
@@ -18,6 +19,7 @@ import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint, unpaidSt
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
+import { AdResultsService } from '../../ad-results/ad.results.service';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -83,6 +85,8 @@ export type AutumnPlanView = {
   offers: { id: string; name: string; interval: 'month' | 'year'; minor: number; channels: number; teamMembers: boolean; agreement: PlanAgreement | null }[];
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
+  // OURS (2026-12-28): photos can be turned into posts (ours/photo-posts)
+  photoPosts: boolean;
   // admins only. The payment method Autumn would charge: its key, sent back
   // with "start" so nothing is charged if it changed, and for a card its
   // brand and last four digits, nothing else.
@@ -215,7 +219,8 @@ export class AutumnSubscription {
 
   constructor(
     private repository: AutumnRepository, private customers: AutumnCustomers,
-    private plans: PlanService, private notices: AutumnNotices
+    private plans: PlanService, private notices: AutumnNotices,
+    private adResults: AdResultsService
   ) {}
 
   // Never throws for Autumn being away: shows the saved copy instead.
@@ -236,6 +241,16 @@ export class AutumnSubscription {
       if (!(e instanceof AutumnUnavailable)) throw e;
       return this.saved(organizationId, canManage);
     }
+  }
+
+  // OURS (2026-12-28): whether they have still to start their first plan, from
+  // our own copy. One without a copy (made before the move) or with a trial
+  // carried over isn't counted. Nor is someone in another business too: a new
+  // device may not have opened the one they mean to pay for.
+  async neverStarted(organizationId: string, userId: string) {
+    const row = await this.repository.find(organizationId);
+    return !!row && row.state !== 'closed' && !row.planId && !row.planStartedAt && !row.carriedTrialEndsAt &&
+      !(await this.repository.inOtherBusiness(userId, organizationId));
   }
 
   // No plan: Stripe's page, which starts the free trial with a card (charged
@@ -285,8 +300,10 @@ export class AutumnSubscription {
           }
           await this.repository.saveCountry(organizationId, country);
           // OURS (2026-12-24): our copy still has the plan that ended. Left there,
-          // this one would be taken for a move from it, with its 14 days gone.
-          if ((await this.repository.find(organizationId))?.planId && (await this.fresh(organizationId, canManage)).status !== 'none') {
+          // this one would be taken for a move from it, with its 14 days gone, or
+          // as given up with it. So it has to be saved as ended, not only read as that.
+          if ((await this.repository.find(organizationId))?.planId && ((await this.fresh(organizationId, canManage)).status !== 'none' ||
+            (await this.repository.find(organizationId))?.status !== 'none')) {
             throw refused(OFFER_CHANGED);
           }
           await this.dropUnpaid(customer);
@@ -301,6 +318,8 @@ export class AutumnSubscription {
           if (!reply.payment_url && reply.required_action) {
             throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
           }
+          // OURS (2026-12-28): never throws
+          if (reply.payment_url) await this.adResults.cardPageOpened(organizationId);
           return reply.payment_url ?? undefined;
         }
         if (plan.status === 'trialing') throw refused('Your free trial is already running.');
@@ -388,6 +407,8 @@ export class AutumnSubscription {
           amount: payment?.minor ?? amount ?? undefined, currency: currency.toLowerCase(), advice: 'refund-in-full',
         });
       }
+      // one that is still unpaid may be paid at any moment, and then goes back too (customers.ts, settle)
+      if (customer) await this.customers.noteUnpaid(organizationId, { startedAt: row.planStartedAt }, customer.invoices);
       if (!(await this.repository.askRefund(organizationId, paidFrom, askedAt))) throw refused(REFUND_ASKED);
       if (plan && !plan.ending) {
         await autumn.stop(organizationId, plan).catch(() => undefined);
@@ -800,6 +821,7 @@ export class AutumnSubscription {
       pricing: { locale, vatRegistered, vatRate },
       // with no plan yet, what Standard comes with
       channels: plan?.balances.channels?.granted ?? (status === 'none' ? offer.plan.limits.channels : null),
+      photoPosts: isPhotoPostsEnabled(),
       paysWith: null,
       card: null,
       invoices: [],

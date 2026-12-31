@@ -1,20 +1,36 @@
 // OURS (2026-12-22): the words of the guided first week: what each channel
 // needs before you connect it, and starter posts with gaps for the owner to
-// fill in. Nothing here claims anything about a business: every fact in a
-// starter post is typed by its owner.
+// fill in. Nothing here claims anything about a business: every fact in these
+// starter posts is typed by its owner. A trade's posts (trade.posts.ts) can say
+// how such a business usually works, and what to check before posting.
 
 export interface ChannelNeeds {
   // the name owners know, where Add Channel's own is longer
   name?: string;
   // what to have ready, one line each
   before: string[];
+  // what signing in lets us do, for a platform that asks for a long list
+  // OURS (2026-12-27): shown under Before you connect
+  allows?: string[];
   // our help page about it, where there is one
   help?: string;
   // what the editor will ask for, said beside the starter posts
   editor?: string;
+  // its posts need something no other channel's do (a title, a list, a place
+  // to go), so it isn't ticked for the owner beside other channels
+  apart?: boolean;
   // for someone who signed in and had nothing there to post to
   none?: { title: string; lines: string[] };
 }
+
+// OURS (2026-12-27): Facebook and Instagram share one sign-in and one list of
+// permissions. In step with the privacy policy, the help pages' table and the
+// scopes the two providers ask for.
+const META_ALLOWS = [
+  'You type your password on Facebook’s own page. We never see it.',
+  'Facebook’s list looks long. We use it to find your Page or Instagram account, publish the posts and comments you schedule, and show you how they did.',
+  'You can remove us whenever you like, from your calendar or in your Facebook settings. Your Page or account stays, and so do its posts unless you choose to delete them.',
+];
 
 // By provider identifier. A channel without an entry can still be connected,
 // just without this advice.
@@ -25,6 +41,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'The Facebook login that manages that Page, with permission to post on it.',
       'When Facebook asks, tick your Page and leave every permission on.',
     ],
+    allows: META_ALLOWS,
     help: '/help-facebook.html',
     none: {
       title: 'We didn’t find a Facebook Page',
@@ -41,6 +58,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'That account linked to a Facebook Page you manage. You sign in through Facebook.',
       'A photo or video for every post. Instagram doesn’t take words on their own.',
     ],
+    allows: META_ALLOWS,
     help: '/help-instagram.html',
     none: {
       title: 'We didn’t find an Instagram account',
@@ -61,6 +79,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'A text channel in that server where the bot may post.',
     ],
     help: '/help-tumblr-discord.html',
+    apart: true,
   },
   // these three open a form instead of a sign-in page
   bluesky: {
@@ -76,6 +95,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'An application password, not the one you sign in with. In WordPress, go to Users, Profile, Application Passwords.',
     ],
     help: '/help-bluesky-wordpress.html',
+    apart: true,
     editor: 'WordPress publishes your post as an article on your website. Give it a title in the editor before you schedule.',
   },
   listmonk: {
@@ -83,6 +103,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'Your own Listmonk server, which sends email newsletters. If you haven’t got one, choose another channel.',
       'An API user and its token. Whoever looks after the server can make them.',
     ],
+    apart: true,
     editor: 'Listmonk emails your post to a mailing list. Choose the list and write a subject in the editor before you schedule.',
   },
 };
@@ -91,7 +112,7 @@ export interface StarterField {
   key: string;
   label: string;
   // always shown as "For example, …", so nobody takes it for their own words
-  example: string;
+  example?: string;
   // filled with the business name from sign-up, which the owner typed
   business?: boolean;
 }
@@ -102,6 +123,10 @@ export interface Starter {
   hint: string;
   fields: StarterField[];
   lines: (value: Record<string, string>) => string[];
+  // a trade's post (trade.posts.ts): its gaps are filled in where they stand
+  sentences?: string[][];
+  photo?: string;
+  check?: string;
 }
 
 export const STARTERS: Starter[] = [
@@ -157,8 +182,8 @@ const tidy = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/\.+$/, 
 // The post so far. A gap that isn't filled in yet shows as "…".
 export const starterLines = (starter: Starter, values: Record<string, string>) =>
   starter.lines(Object.fromEntries(starter.fields.map(({ key }) => [key, tidy(values[key] || '') || '…'])))
-    // "Do I need to book?." and "Come and see us!." end once
-    .map((line) => line.replace(/([!?…])\.$/, '$1'));
+    // "Do I need to book?.", "Come and see us!." and “Which song??” end once
+    .map((line) => line.replace(/([!?…])\.(?=[ ”]|$)/g, '$1').replace(/\?\?(?=[ ”]|$)/g, '?'));
 
 export const missingFields = (starter: Starter, values: Record<string, string>) =>
   starter.fields.filter(({ key }) => !tidy(values[key] || '')).map(({ key }) => key);

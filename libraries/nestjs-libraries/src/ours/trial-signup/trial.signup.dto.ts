@@ -28,4 +28,11 @@ export class TrialCompleteDto extends LocalOwnerDto {
   @IsString()
   @MaxLength(64)
   from?: string;
+
+  // OURS (2026-12-28): the click reference of the advert that brought them,
+  // only when they said yes to it (ours/ad-results)
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  adClick?: string;
 }

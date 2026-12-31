@@ -10,6 +10,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import { isPhotoPostsEnabled } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { trialOnlyMode } from '../plans.config';
 import { appPage, endedAnswer, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice, failedNotice, refundedNotice } from './agreement';
 import { EU_VAT } from './countries';
@@ -63,7 +64,9 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date(), 
         ...(plan.status === 'past_due' ? ['Your payment for it didn’t go through, so new scheduling and channel connections are paused.'] : []),
         ...(plan.ending ? [`It has also been cancelled, so it ends ${end ? `on ${planDate(end)}` : 'at the end of this period'} and won’t renew.`] : []),
         // where to start: the only email the owner gets then (ours/docs/go-live.md, D6)
-        ...(plan.status !== 'past_due' ? [`Connect your channels and schedule posts here: ${appPage('/launches')}`] : []),
+        ...(plan.status !== 'past_due' ? [`${isPhotoPostsEnabled()
+          ? 'Connect your channels, then turn photos of your work into posts, or write your own, and schedule them here'
+          : 'Connect your channels and schedule posts here'}: ${appPage('/launches')}`] : []),
       ],
       action: 'See or cancel your plan on Plan and usage:',
       email: true,

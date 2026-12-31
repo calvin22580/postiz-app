@@ -10,7 +10,7 @@ import {
 } from '@gitroom/react/translation/i18n.config';
 import { hiddenScreenRedirect } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-16): hidden upstream screens
 import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
-import { checkoutLogin } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns
+import { checkoutLogin, planToStart, trialPlanPage } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns. OURS (2026-12-27): a plan pressed on our website while signed in
 import { assistantsLogin } from '@gitroom/frontend/ours/sign-in/connect.return'; // OURS (2026-12-14): signed-out AI assistant returns
 import { upstreamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24): our own team invitations replace upstream's
 import { signedOutSettingsLogin } from '@gitroom/frontend/ours/sign-in/settings.login'; // OURS (2026-12-24): signed-out settings links
@@ -58,6 +58,7 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname.startsWith('/review-ask/') ||
     // the page of a deletion link handles signed-out visitors itself
     nextUrl.pathname.startsWith('/delete-account/') ||
+    (nextUrl.pathname.startsWith('/auth/forgot') && authCookie) || // OURS (2026-12-27): a password link also opens for someone who is signed in
     nextUrl.pathname === '/join-team' || // OURS (2026-12-24): our team invitation link, signed in or not
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
@@ -79,7 +80,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // OURS (2026-12-18): send Checkout and AI assistant returns through login with only a fixed return path.
-  const login = !authCookie && (checkoutLogin(nextUrl) || assistantsLogin(nextUrl));
+  const login = authCookie ? trialPlanPage(nextUrl) || (await planToStart(nextUrl, internalFetch)) : checkoutLogin(nextUrl) || assistantsLogin(nextUrl); // OURS (2026-12-28): or, signed in, the plan page on the plan pressed on our website, or while they have never had one
   if (login) return NextResponse.redirect(login);
 
   // If the URL is logout, delete the cookie and redirect to login

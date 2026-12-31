@@ -20,6 +20,7 @@ import clsx from 'clsx';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
+import { useUser } from '@gitroom/frontend/components/layout/user.context'; // OURS (2026-12-28)
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link'; // OURS (2026-12-17): validate ordinary OAuth links before copying or opening them
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel tiles
 
@@ -259,6 +260,7 @@ export const CustomVariables: FC<{
                       i
                     </span>
                   </div>
+                  <div className="hidden mobile:block text-[13px] text-textColor/80">{variable.hint}</div>{/* OURS (2026-12-27): phones have no hover, so the hint stands above its field */}
                   <Input
                     label=""
                     aria-label={variable.label} // OURS (2026-12-21): the label shown above, beside its hint
@@ -523,6 +525,7 @@ export const AddProviderComponent: FC<{
   const extensionConnect = useExtensionConnect();
   const toaster = useToaster();
   const router = useRouter();
+  const user = useUser(); // OURS (2026-12-28)
   const fetch = useFetch();
   const modal = useModals();
   const getSocialLink = useCallback(
@@ -600,7 +603,7 @@ export const AddProviderComponent: FC<{
           if (response?.status === 402) {
             return;
           }
-          const url = response && await connectionLink(response);
+          const url = response && await connectionLink(response, user?.orgId); // OURS (2026-12-28): and for which business
           if (!url) {
             toaster.show(
               t(

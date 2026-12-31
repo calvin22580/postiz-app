@@ -1,8 +1,13 @@
 // OURS (2026-12-22): the layout of every guide by trade or profession, and of the
 // page that lists them. The words come from trades.mjs, industries.mjs and
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
-// own, is named here.
-import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+// own, and the electricians it sits beside are named here.
+import { AWARENESS_PATH, CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+import { facebookGuides } from './facebook.mjs';
+import { reviewGuides } from './reviews.mjs';
+import { awarenessGuides } from './awareness.mjs';
+import { freeTools } from './tools.mjs';
+import { SEARCHES_PATH, howtos } from './howtos.mjs';
 import { platforms } from './company.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
 import { exampleWeeks } from './showcase.mjs';
@@ -23,7 +28,7 @@ const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>'
 // The example post whose photo says most about the work, counted from 0. The rest use their first.
 const COVERS = {
   'restaurants-and-cafes': 2, 'law-firms': 1, banks: 2, architects: 1, 'gyms-and-studios': 1, 'pet-businesses': 2, 'bnbs-and-holiday-lets': 1,
-  builders: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
+  builders: 2, electricians: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
   'visitor-attractions': 1, 'childrens-classes': 2, 'travel-agents': 2, 'kitchen-and-bathroom-showrooms': 2, 'bed-and-furniture-shops': 1, 'hauliers-and-couriers': 1,
 };
 const photoOf = (slug) => exampleWeeks.find(week => week.slug === slug)?.posts[COVERS[slug] ?? 0].photo;
@@ -34,7 +39,12 @@ const tile = (photo) => photo ? `<img src="/photos/${photo}.webp" width="840" he
 const MONTH = /January|February|March|April|May|June|July|August|September|October|November|December/;
 export const figure = ([h, p, , said]) => said ?? h.match(MONTH)?.[0] ?? p.match(/\d+%/)?.[0];
 
-export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
+// Their photos are often of children, residents or clients, and our nursery guide
+// says to keep those out of AI tools, so these never suggest sending us photos.
+export const NO_PHOTOS = ['nurseries-and-childminders', 'childrens-classes', 'tutors', 'care-homes', 'therapists-and-counsellors'];
+
+export function guideMain(t, { crumbs, closing, more, checked, post, photos: live, esc }) {
+  const photos = live && !NO_PHOTOS.includes(t.slug);
   const page = industries[t.slug];
   const { posts } = exampleWeeks.find(({ slug }) => slug === t.slug);
   const example = ({ day, time, ...rest }, wait) => post({ business: t.example.label, when: `${DAYS[day]} ${time}`, ...rest }, wait);
@@ -54,7 +64,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
       <h1>Social media for <em>${plural}</em></h1>
       <p class="lede">${esc(t.lede)}</p>
       <p class="start"><a class="btn" href="/?example=${t.slug}#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
-      <p class="small">A free guide from Kanosena, the calendar that posts for you at the times you pick.</p>
+      <p class="small">A free guide from Kanosena, ${photos ? 'which can turn your photos into scheduled posts' : 'the calendar that posts for you at the times you pick'}.</p>
     </div>
     <div class="panel posts" id="example">
       ${posts.slice(0, 2).map(one => example(one)).join('\n      ')}
@@ -93,7 +103,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
         <button class="btn-line" id="every">Show all ${page.drafts.length} posts</button>
       </div>
     </section>
-    <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">${more}</a></p>
+    <p class="wrap more">${photos ? 'Kanosena can write posts from your photos and schedule them, or send the ones you’ve written.' : 'Kanosena sends the posts you’ve written at the times you pick.'} <a href="/#pricing">${more}</a></p>
 
     <section id="customers">
       <div class="wrap">
@@ -101,7 +111,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
         <ul class="findings">
           ${page.facts.map((fact) => `<li><b aria-hidden="true">${esc(figure(fact))}</b><h3>${esc(fact[0])}</h3><p>${esc(fact[1])}</p>${source(esc, fact[2])}</li>`).join('\n          ')}
         </ul>
-        <p class="fine">Sources checked on ${INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>).</p>
+        <p class="fine">Sources checked on ${t.checked ?? INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>).</p>
       </div>
     </section>
 
@@ -113,6 +123,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
           <ul>
             ${t.ideas.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n            ')}
           </ul>${t.slug === 'tradespeople' ? `
+          <p class="more"><a href="${HUB_PATH}electricians/">Social media posts for electricians</a>, with their own rules and busy months.</p>
           <p class="more"><a href="${ROOFERS_PATH}">5 Facebook posts for roofers</a> to invite quote requests, with a reply you can adapt for private messages.</p>` : ''}
         </div>
         ${example(posts[2], true)}
@@ -141,7 +152,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
           ${rows(esc, t.year)}
         </dl>${t.yearSrc ? `
         <p class="fine">Sources: ${t.yearSrc.map(from => `<a href="${from[1]}">${esc(from[0])}</a>`).join(', ')}.</p>` : ''}
-        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a></p>
+        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>, find <a href="${AWARENESS_PATH}">UK awareness days</a> that suit you, or <a href="${SEARCHES_PATH}">compare busy months trade by trade</a>.</p>
       </div>
     </section>
 
@@ -159,7 +170,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
     <section id="questions">
       <div class="wrap split">
         <div><h2>Questions</h2>
-          <p>New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="${SCHEDULE_PATH}">schedule with Meta’s free tools</a>.</p></div>
+          <p>New to scheduling? See <a href="/#how">how Kanosena works</a>, or read our <a href="${SCHEDULE_PATH}">free guide to scheduling</a>.</p></div>
         <div class="faq">
           ${t.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n          ')}
         </div>
@@ -181,7 +192,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
 </main>`;
 }
 
-export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, esc }) {
+export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, photos, esc }) {
   const guide = ({ slug, name, short, also = [], photo = photoOf(slug) }) =>
     `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/">${tile(photo)}<h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
   const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
@@ -223,7 +234,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
 
   <nav class="jump" aria-label="Kinds of work"><div class="wrap">
     ${groups.map(group => `<a href="#${id(group)}">${esc(brief[group] ?? group)}</a>`).join('\n    ')}
-    <a href="#any-trade">For any business</a>
+    <a href="#any-trade">For any business</a>${compared.length ? '\n    <a href="#tools-and-prices">Tools and prices</a>' : ''}
   </div></nav>
 
   <div class="wrap" id="guides">
@@ -240,15 +251,22 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
     <section class="group" id="any-trade">
       <h2>For any business</h2>
       <ul class="tiles plain">
-        ${[...basics, ...compared].map(page).join('\n        ')}
+        ${[...freeTools, ...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides].map(page).join('\n        ')}
       </ul>
-    </section>
+    </section>${compared.length ? `
+
+    <section class="group" id="tools-and-prices">
+      <h2>Tools and prices</h2>
+      <ul class="tiles plain">
+        ${compared.map(page).join('\n        ')}
+      </ul>
+    </section>` : ''}
   </div>
 
   <section class="group" id="not-listed">
     <div class="wrap split">
       <h2>Can’t find yours?</h2>
-      <div><p>You can still plan your own posts. In Calendar, choose Add Channel to connect a <a href="${accountsPath}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
+      <div><p>${photos ? 'You can still use Kanosena' : 'You can still plan your own posts'}. In Calendar, choose Add Channel to connect a <a href="${accountsPath}">supported account</a>. ${photos ? 'Then choose photos of your work and press Create and schedule, or choose Create Post to write your own' : 'Choose Create Post to add your text. Check the account and time, then select Schedule'}.</p>
         <p>Email <a href="mailto:${email}">${esc(email)}</a> and tell us what you do: it helps us choose the next guide.</p></div>
     </div>
   </section>

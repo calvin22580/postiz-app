@@ -34,3 +34,27 @@ export const OursPastDateQuestion: FC<{
     </>
   );
 };
+
+// A post for several channels asks which of them to post now, and never said
+// that the time chosen has passed, or that the others keep the one they had.
+export const OursPastDateChannels: FC<{
+  posts: { posts?: { publishDate?: string | Date }[] }[];
+}> = ({ posts }) => {
+  const t = useT();
+  const times = [...new Set(posts.map((p) => fromUtc(p.posts![0].publishDate!).format('L LT')))];
+  if (!times.length) return null;
+  return (
+    <div className="mt-[10px]" data-testid="past-date-channels">
+      {times.length === 1
+        ? t(
+            'ours_post_date_passed_channels',
+            'That time has already passed. Scheduled channels you don’t tick stay scheduled for {{time}}.',
+            { time: times[0], interpolation: { escapeValue: false } }
+          )
+        : t(
+            'ours_post_date_passed_channels_each',
+            'That time has already passed. Scheduled channels you don’t tick stay scheduled for the time they had.'
+          )}
+    </div>
+  );
+};

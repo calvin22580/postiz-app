@@ -13,12 +13,19 @@
 //   `access` in build-pages.mjs.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 
+import { platforms } from './company.mjs';
+
 export const BASICS_PATH = '/guides/';
 export const BASICS_CHECKED = '21/12/2026';
+export const SCHEDULE_CHECKED = '24/12/2026';
+export const TIMES_CHECKED = '27/12/2026';
 export const CALENDAR_PATH = BASICS_PATH + 'uk-social-media-calendar/';
 export const SCHEDULE_PATH = BASICS_PATH + 'schedule-facebook-and-instagram-posts/';
 export const TIMES_PATH = BASICS_PATH + 'best-time-to-post-uk/';
+export const AWARENESS_PATH = BASICS_PATH + 'uk-awareness-days/';
 export const CALENDAR_FILE = 'uk-social-media-dates-2027';
+// Telegram joins the lists of accounts in the guides once new accounts can connect it.
+export const TELEGRAM = platforms.some((p) => p.icon === 'telegram' && !p.limitedAccess) ? ' Telegram,' : '';
 
 // Cards on the guides hub, in this order.
 export const basics = [
@@ -46,7 +53,7 @@ export const months = [
     intro: 'A short month with a lot in it. Pancake Day and Valentine’s Day fall in the same week this year.',
     dates: [
       { iso: '2027-02-05', end: '2027-03-13', name: 'Men’s Six Nations', idea: 'Showing the rugby? Post the kick-off time, whether to book and what’s on the menu before each round.' },
-      { iso: '2027-02-06', name: 'Lunar New Year', idea: 'The Year of the Goat begins. If your family or team celebrates, share what you do.' },
+      { iso: '2027-02-06', name: 'Lunar New Year', idea: 'The Year of the Goat begins. Korean New Year is a day later, on Sunday 7 February. If your family or team celebrates, share what you do.' },
       { iso: '2027-02-08', day: 'Around Mon 8 February', name: 'Ramadan begins', idea: 'Expected date, set by the sighting of the moon. If you’re opening later or serving iftar, tell people your hours.' },
       { iso: '2027-02-09', name: 'Pancake Day', idea: 'Easy to join in with: a favourite topping poll or a photo of the team’s best flip.' },
       { iso: '2027-02-14', name: 'Valentine’s Day', idea: 'It’s a Sunday. Take table, treatment and flower orders from the last week of January, and post your last order date.' },
@@ -158,7 +165,7 @@ export const months = [
   },
 ];
 
-const calendarSources = [
+export const calendarSources = [
   ['UK bank holidays (GOV.UK)', 'https://www.gov.uk/bank-holidays'],
   ['When the clocks change (GOV.UK)', 'https://www.gov.uk/when-do-the-clocks-change'],
   ['Self Assessment deadlines (GOV.UK)', 'https://www.gov.uk/self-assessment-tax-returns/deadlines'],
@@ -177,18 +184,22 @@ const days = months.flatMap((m) => m.dates);
 const at = (iso) => new Date(iso + 'T00:00:00Z');
 const spell = (iso, options) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(at(iso)).replace(',', '');
 const dayMonth = { day: 'numeric', month: 'long' };
-const printed = (d) =>
+export const printed = (d) =>
   d.day ?? spell(d.iso, { weekday: 'short', ...dayMonth }) + (d.end ? ' to ' + spell(d.end, dayMonth) : '');
 const nextDay = (iso) => {
   const d = at(iso);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 };
-const label = (d) => d.name + (d.where ? ` (${d.where})` : '') + (d.day ? ' (expected)' : '');
+// A moon date is only expected, and `from` marks a week whose last day isn't published.
+const sure = (d) => d.name + (d.day ? ' (expected)' : d.from ? ' (starts)' : '');
+const label = (d) => d.where ? sure(d).replace(d.name, `${d.name} (${d.where})`) : sure(d);
 
 // All-day events for Google Calendar, Outlook and Apple Calendar (RFC 5545:
 // CRLF line ends, lines folded at 75 bytes, DTEND is the day after).
-export function calendarIcs() {
+// `prefix` keeps a day that's in two files from replacing itself in a calendar,
+// and a day's own `id` keeps it the same event if its date moves.
+export function calendarIcs(list = days, { name = 'UK social media dates 2027', stamp = '20261221', prefix = '' } = {}) {
   const text = (s) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,');
   const compact = (iso) => iso.replace(/-/g, '');
   const fold = (line) => {
@@ -203,11 +214,11 @@ export function calendarIcs() {
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Kanosena//UK social media calendar 2027//EN',
-    'X-WR-CALNAME:UK social media dates 2027',
-    ...days.flatMap((d) => [
+    `X-WR-CALNAME:${name}`,
+    ...list.flatMap((d) => [
       'BEGIN:VEVENT',
-      `UID:${compact(d.iso)}-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@kanosena.com`,
-      'DTSTAMP:20261221T000000Z',
+      `UID:${prefix}${d.id ?? `${compact(d.iso)}-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}@kanosena.com`,
+      `DTSTAMP:${stamp}T000000Z`,
       `DTSTART;VALUE=DATE:${compact(d.iso)}`,
       `DTEND;VALUE=DATE:${compact(nextDay(d.end ?? d.iso))}`,
       `SUMMARY:${text(label(d))}`,
@@ -220,18 +231,18 @@ export function calendarIcs() {
 }
 
 // The byte order mark keeps the apostrophes readable when Excel opens the file.
-export function calendarCsv() {
+export function calendarCsv(list = days, where = 'Bank holiday or nation', [last, value] = ['Your post', () => '']) {
   const uk = (iso) => iso.split('-').reverse().join('/');
   const cell = (s) => `"${s.replace(/"/g, '""')}"`;
   return '\ufeff' + [
-    ['Date', 'Ends', 'What', 'Bank holiday or nation', 'Post idea', 'Your post'],
-    ...days.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', d.name + (d.day ? ' (expected)' : ''), d.where ?? '', d.idea, '']),
+    ['Date', 'Ends', 'What', where, 'Post idea', last],
+    ...list.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', sure(d), d.where ?? '', d.idea, value(d)]),
   ].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
 export const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
 
-export const hero = (esc, { h1Html, lede, ctas, small, long }) => `<h1${long ? ' class="long"' : ''}>${h1Html}</h1>
+export const hero = (esc, { h1Html, under = '', lede, ctas, small, long }) => `<h1${long ? ' class="long"' : ''}>${h1Html}</h1>${under}
       <p class="lede">${esc(lede)}</p>
       <div class="ctas">
         ${ctas}
@@ -313,7 +324,7 @@ function calendarPage(esc, { hubPath }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Pick a few, <span class="hl">skip the rest</span></h2>
-        <p>Nobody needs a post for every date. Choose the ones your customers would expect to hear from you about.</p>
+        <p>Nobody needs a post for every date. Choose the ones your customers would expect to hear from you about. For Mental Health Awareness Week, Movember and the like, see our <a href="${AWARENESS_PATH}">UK awareness days</a>.</p>
       </div>
       ${steps(esc, [
         ['Mark your own dates first', 'Your busy weeks, holidays, price changes and events matter more than any awareness day. Put those in, then add from the list below.'],
@@ -360,12 +371,13 @@ function calendarPage(esc, { hubPath }) {
   ${faq(esc, [
     ['How do I add the dates to Google Calendar?', 'Download the .ics file. On a computer, open Google Calendar, go to Settings, then Import and export, and choose the file. Outlook and Apple Calendar can open it directly. Put the dates in a separate calendar so you can hide them.'],
     ['When are the bank holidays in 2027?', 'In England and Wales they are 1 January, 26 March, 29 March, 3 May, 31 May, 30 August, 27 December and 28 December. Scotland and Northern Ireland have different days, which are marked in the list.'],
+    ['Can I use it as a content calendar?', 'Yes. The spreadsheet has an empty column for your post beside each date. Delete the rows you don’t need and add your own dates, such as offers, holidays and quiet weeks.'],
     ['Can I share this calendar?', 'Yes. Print it, share the file with your team or link to this page.'],
   ])}`,
   };
 }
 
-function schedulePage(esc, { accountsPath, access, compared }) {
+function schedulePage(esc, { accountsPath, access, compared, photos }) {
   return {
     path: SCHEDULE_PATH,
     name: 'How to schedule Facebook and Instagram posts',
@@ -376,28 +388,29 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       lede: 'Yes, you can schedule posts on both for free. Use Meta Business Suite for a Facebook Page and Instagram together, or the Instagram app for Instagram alone.',
       ctas: `<a class="btn btn-butter" href="#business-suite">Show me the steps</a>
         <a class="btn btn-ghost" href="#compare">Compare the options</a>`,
-      small: `Steps and limits checked on ${BASICS_CHECKED}. Meta moves its menus often.`,
+      small: `Steps and limits checked on ${SCHEDULE_CHECKED}. Meta moves its menus often.`,
     })}`,
     panel: onePost,
     body: `<section id="compare">
     <div class="wrap">
       <div class="section-head">
-        <h2>Three ways <span class="hl">to do it</span></h2>
+        <h2>Four ways <span class="hl">to do it</span></h2>
         <p>Start with the account you have. A personal Facebook profile is the one that trips people up.</p>
       </div>
       ${table(esc, 'Ways to schedule Facebook and Instagram posts', ['Option', 'Posts to', 'You need', 'How far ahead'], [
         ['Meta Business Suite', 'Facebook Pages and Instagram', 'A Facebook Page. For Instagram, a business or creator account connected to it', 'From 20 minutes to at least 29 days'],
-        ['Instagram app', 'Instagram only', 'A public account', 'Up to 30 days, and 25 posts a day'],
+        ['Facebook app', 'Facebook only', 'A Page, or a profile with professional mode turned on', 'The app shows the limit when you pick a date'],
+        ['Instagram app', 'Instagram only', 'A public account', 'Up to 30 days, though some guides say 75. Up to 25 posts a day'],
         ['A scheduling tool', 'Facebook, Instagram and other platforms', 'A Facebook Page. For Instagram, a business or creator account', 'Depends on the tool'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Schedule in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
         ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],
-        ['Scheduling with Meta One (Meta)', 'https://www.meta.com/help/subscriptions/1931535524918664/'],
+        ['Scheduling with Meta One (Meta)', 'https://www.meta.com/en-gb/help/subscriptions/1978812524283985/'],
         ['Business Suite’s 75-day limit (OneUp)', 'https://www.oneupapp.io/blog/schedule-facebook-and-instagram-posts-more-than-29-days-into-future'],
         ['Schedule Facebook posts (Hootsuite)', 'https://blog.hootsuite.com/how-to-schedule-facebook-posts/'],
         ['Schedule Instagram posts (Hootsuite)', 'https://blog.hootsuite.com/how-to-schedule-instagram-posts/'],
-      ])}. Guides disagree on Business Suite’s limit: most say 29 days and some say 75. Some of Meta’s paid Meta One plans can schedule further ahead. Your own account shows the exact limit when you pick a date.</p>
+      ])}. Guides disagree on Business Suite’s limit. Hootsuite says 29 days. OneUp says it used to be 29 and is now 75. Some of Meta’s paid Meta One plans can schedule further ahead. Your own account shows the exact limit when you pick a date.</p>
     </div>
   </section>
 
@@ -409,10 +422,10 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       </div>
       ${steps(esc, [
         ['Open it from your Page', 'Go to business.facebook.com and sign in with the Facebook account that manages your Page. Check the right business is selected.'],
-        ['Create the post', 'Choose Create post. Under Post to, tick your Page, your Instagram account or both. Add your words and picture.'],
-        ['Set the date and time', 'Turn on Set date and time, choose when it should go out, then select Schedule. It appears in your Planner.'],
+        ['Create the post', 'Choose Create post. Under Post to, tick your Page, your Instagram account or both. Add your pictures under Media and your words under Post details. Instagram takes up to 10 photos this way.'],
+        ['Set the date and time', 'Under Scheduling options, turn on Set date and time, choose when it should go out, then select Schedule. Active times suggests when your followers were busiest over the past week. The post then appears in your Planner.'],
       ])}
-      <p class="guide-link">To change or cancel it, open Content, find the Scheduled tab and use the three dots beside the post.</p>
+      <p class="guide-link">To change or cancel it, open Content, find the Scheduled tab and use the three dots beside the post. If it isn’t there, see <a href="${BASICS_PATH}see-scheduled-posts/">how to find a scheduled post</a>.</p>
     </div>
   </section>
 
@@ -424,8 +437,22 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       </div>
       ${steps(esc, [
         ['Make the post', 'Tap the plus icon, choose Post or Reel, pick your picture or video and write the caption.'],
-        ['Turn on scheduling', 'On the last screen, look for Schedule this post. If it isn’t there, open Advanced settings or More options.'],
-        ['Pick a time and confirm', 'Choose the date and time, go back and confirm. Find it later under Scheduled content in your profile menu.'],
+        ['Turn on scheduling', 'On the last screen, tap More options or Advanced settings, then turn on Schedule this post or Schedule this reel.'],
+        ['Pick a time and confirm', 'Choose the date and time, tap Done, go back and tap Schedule. Find it later under Scheduled content in your profile menu.'],
+      ])}
+    </div>
+  </section>
+
+  <section id="facebook-app">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>In the <span class="hl">Facebook app</span></h2>
+        <p>For a quick post to your Page from your phone. You can’t change it afterwards, only delete it and make it again.</p>
+      </div>
+      ${steps(esc, [
+        ['Start a post on your Page', 'Switch to your Page, tap What’s on your mind, add your words and picture, then tap Next.'],
+        ['Choose a time', 'Tap Scheduling options, then Schedule for later. Pick the date and time and save it.'],
+        ['Schedule it', 'Tap Schedule. To see it again, open your Page and tap Manage posts.'],
       ])}
     </div>
   </section>
@@ -450,13 +477,14 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       <h2>Do you need a scheduling tool?</h2>
       <div class="say">
       <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.${compared ? ` If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.` : ''}</p>
-      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for.${photos ? ' It can also write the posts for you, from photos of your work.' : ''} ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Next, see the <a href="${TIMES_PATH}">best time to post in the UK</a> or fill your diary from the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>.</p>
       </div>
     </div>
   </section>
 
   ${faq(esc, [
+    ['Can I schedule Instagram posts from Facebook?', 'Yes, with Meta Business Suite. Connect your Instagram business or creator account to your Facebook Page, choose Create post, tick Instagram under Post to, and pick a date and time.'],
     ['Can I schedule posts on a personal Facebook profile?', 'Not with Meta Business Suite, which works with Pages. The Facebook app can offer scheduling if you’ve turned on professional mode for your profile. For a business, use a Page.'],
     ['Can I schedule Instagram Stories?', 'Yes, in Meta Business Suite with a business or creator account connected to your Page. The free scheduler in the Instagram app covers posts and reels.'],
     ['Why can’t I see the schedule option on Instagram?', 'Check that your account is public and the app is up to date. Some posts can’t be scheduled in the app, such as posts shared with a collaborator or marked as a paid partnership.'],
@@ -482,6 +510,21 @@ const squares = (rows, from, length) => {
         }).join('')}`).join('\n          ')}
       </div>`;
 };
+// The hours most of the studies share on one day, in words, or the UK study's when it disagrees.
+const agreed = ([, ...studies]) => {
+  const votes = Array.from({ length: 24 }, (_, hour) => studies.filter((cell) => hours(cell).includes(hour)).length);
+  const most = Math.max(...votes);
+  if (most === 1) return `${studies[0]} | The UK study. No two agree`;
+  const best = votes.flatMap((count, hour) => count === most ? [hour] : []);
+  const spells = best.filter((hour) => !best.includes(hour - 1)).map((from) => {
+    let to = from + 1;
+    while (best.includes(to)) to += 1;
+    return to - from > 1 ? `${spoken(from)} to ${spoken(to)}` : spoken(from);
+  });
+  const uk = best.some((hour) => hours(studies[0]).includes(hour));
+  if (!uk) return `${studies[0]} | The UK study. The two worldwide ones share ${spells.join(' or ')}`;
+  return `${spells.join(' or ')} | ${most === 3 ? 'All three studies agree' : 'Two of three, with the UK one'}`;
+};
 const chart = (esc, name, rows) => {
   return `<figure class="heat">
         <figcaption>How many of the three studies pick each hour for ${name}</figcaption>
@@ -501,6 +544,15 @@ const INSTAGRAM = [
   ['Saturday', '3pm to 4pm, 5pm to 7pm', '9pm, 10pm, 8pm', '11am, 5pm'],
   ['Sunday', '6pm to 7pm', '9pm, 10pm, 8pm', '12pm to 3pm'],
 ];
+const FACEBOOK = [
+  ['Monday', '4pm to 8pm', '9pm, 10pm, 7pm', '5pm'],
+  ['Tuesday', '3pm to 9pm', '8am, 7pm, 7am', '5am'],
+  ['Wednesday', '4pm to 9pm', '8am, 9am, 6pm', '6am'],
+  ['Thursday', '3pm to 9pm', '9am, 8am, 10am', '6am'],
+  ['Friday', '4pm to 7pm', '8am, 7am, 6am', '6am'],
+  ['Saturday', '5pm to 7pm', '10pm, 6am, 9pm', '6am'],
+  ['Sunday', '5pm to 7pm', '10am, 9am, 8am', '8am'],
+];
 
 function timesPage(esc, { hubPath }) {
   return {
@@ -510,23 +562,33 @@ function timesPage(esc, { hubPath }) {
     description: 'On Instagram, start with Monday to Wednesday, 5pm to 7pm. For Facebook, the big studies disagree. Compare them by day and find your own best time.',
     heroContent: `${hero(esc, {
       h1Html: 'Best time to post on <span class="hl">Instagram and Facebook</span> in the UK',
-      lede: 'For Instagram, start with Monday to Wednesday between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 6pm, because the big studies don’t agree. Then let your own customers settle it.',
-      ctas: `<a class="btn btn-butter" href="#instagram">See the times by day</a>
+      lede: 'For Instagram, start with Monday to Wednesday between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 7pm, because the big studies don’t agree. Then let your own customers settle it.',
+      ctas: `<a class="btn btn-butter" href="#days">See the times by day</a>
         <a class="btn btn-ghost" href="#test">Find your own time</a>`,
-      small: `Studies checked on ${BASICS_CHECKED}.`,
+      small: `Studies checked on ${TIMES_CHECKED}.`,
     })}`,
     panel: answers(esc, [
       ['Instagram', '5pm to 7pm', 'Monday to Wednesday', 'instagram'],
-      ['Facebook', '8am to 9am, or 4pm to 6pm', 'The studies disagree, so test both', 'facebook'],
+      ['Facebook', '8am to 9am, or 4pm to 7pm', 'The studies disagree, so test both', 'facebook'],
     ]) + `
       <figure class="heat">
         <figcaption>Instagram: how many of three studies pick each hour</figcaption>
         ${squares(INSTAGRAM.slice(0, 3), 14, 9)}
       </figure>`,
-    body: `<section id="instagram">
+    body: `<section id="days">
     <div class="wrap">
       <div class="section-head">
-        <h2>Instagram, <span class="hl">day by day</span></h2>
+        <h2>The best time <span class="hl">each day</span></h2>
+        <p>The hours that most of three big studies share, in UK time. If those don’t include the one study that looks at the UK alone, we’ve given the UK times first.</p>
+      </div>
+      ${table(esc, 'Best time to post on Instagram and Facebook, by day of the week', ['Day', 'Instagram', 'Facebook'], INSTAGRAM.map((row, day) => [row[0], agreed(row), agreed(FACEBOOK[day])]), ' fit')}
+    </div>
+  </section>
+
+  <section id="instagram">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Instagram, <span class="hl">hour by hour</span></h2>
         <p>Early evening from Monday to Wednesday is where the studies overlap most. Later in the week they drift apart. Only Sprout Social’s figures are for the UK alone.</p>
       </div>
       ${chart(esc, 'Instagram', INSTAGRAM)}
@@ -536,25 +598,17 @@ function timesPage(esc, { hubPath }) {
   <section id="facebook">
     <div class="wrap">
       <div class="section-head">
-        <h2>Facebook, <span class="hl">day by day</span></h2>
-        <p>The UK study points to late afternoon. The two worldwide studies mostly favour mornings. That’s a good reason to test both.</p>
+        <h2>Facebook, <span class="hl">hour by hour</span></h2>
+        <p>The UK study points to late afternoon and early evening. The two worldwide studies mostly favour mornings. That’s a good reason to test both.</p>
       </div>
-      ${chart(esc, 'Facebook', [
-        ['Monday', '4pm to 8pm', '9pm, 10pm, 7pm', '5pm'],
-        ['Tuesday', '3pm to 9pm', '8am, 7pm, 7am', '5am'],
-        ['Wednesday', '4pm to 9pm', '8am, 9am, 6pm', '6am'],
-        ['Thursday', '3pm to 9pm', '9am, 8am, 10am', '6am'],
-        ['Friday', '4pm to 7pm', '8am, 7am, 6am', '6am'],
-        ['Saturday', '5pm to 7pm', '10pm, 6am, 9pm', '6am'],
-        ['Sunday', '5pm to 7pm', '10am, 9am, 8am', '8am'],
-      ])}
+      ${chart(esc, 'Facebook', FACEBOOK)}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Sprout Social, UK times', 'https://sproutsocial.com/insights/best-times-to-post-on-social-media-uk/'],
         ['Buffer, Instagram', 'https://buffer.com/resources/when-is-the-best-time-to-post-on-instagram'],
         ['Buffer, Facebook', 'https://buffer.com/resources/best-time-to-post-on-facebook/'],
         ['Hootsuite, Instagram', 'https://blog.hootsuite.com/best-time-to-post-on-instagram'],
         ['Hootsuite, Facebook', 'https://blog.hootsuite.com/best-time-to-post-on-facebook/'],
-      ])}. Buffer and Hootsuite adjust their times so they apply in your local time. Sprout Social lists GMT and suggests BST in summer, so use the time on your clock. Each study has its own mix of businesses, so yours may differ.</p>
+      ])}. Buffer’s and Hootsuite’s figures are worldwide averages, adjusted so they apply in your local time. Sprout Social lists GMT and suggests BST in summer, so use the time on your clock. Each study has its own mix of businesses, so yours may differ.</p>
     </div>
   </section>
 
@@ -582,7 +636,7 @@ function timesPage(esc, { hubPath }) {
       </div>
       ${steps(esc, [
         ['Look at your followers', 'On an Instagram business or creator account, open Insights, then your total followers, and look for the most active times. Newer accounts may not see this yet.'],
-        ['Pick two times and stick to them', 'Try one morning and one early evening slot. Post similar things at each, such as a finished job, so you’re comparing the time and not the photo.'],
+        ['Pick two times and stick to them', 'Try one morning slot and one in the late afternoon or early evening. Post similar things at each, such as a finished job, so you’re comparing the time and not the photo.'],
         ['Count what matters', 'After four weeks, compare reach, but also messages, calls and bookings. If there’s nothing in it, choose the time that suits your day.'],
       ])}
       <p class="guide-link">Whichever time wins, you don’t have to be holding your phone. See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a>.</p>
@@ -590,7 +644,7 @@ function timesPage(esc, { hubPath }) {
   </section>
 
   ${faq(esc, [
-    ['What is the best day to post on Instagram in the UK?', 'Studies differ. Sprout Social names Sunday as the best day for UK Instagram engagement and Saturday as the worst, while listing its best times from Monday to Thursday. Buffer’s strongest days are Wednesday and Thursday.'],
+    ['What is the best day to post on Instagram in the UK?', 'Studies differ. Sprout Social names Sunday as the best day for UK Instagram engagement and Saturday as the worst, while listing its best times from Monday to Thursday. Buffer’s strongest days are Wednesday and Thursday. Hootsuite’s is Monday.'],
     ['Does posting at the wrong time ruin a post?', 'Not on its own. A useful post with a clear picture matters more. Treat timing as a small improvement once you’re posting regularly.'],
     ['Do I need to change my times when the clocks change?', 'No. Keep to the time on your customers’ clocks. In 2027 they go forward on 28 March and back on 31 October.'],
   ])}`,

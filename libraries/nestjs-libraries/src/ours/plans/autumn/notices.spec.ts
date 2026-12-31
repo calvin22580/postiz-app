@@ -228,6 +228,16 @@ describe('starting a plan', () => {
     expect(notice?.sections).toEqual([{ heading: 'What you’ve agreed to', lines: agreed.key }, ...agreed.full]);
   });
 
+  // OURS (2026-12-28)
+  it('says photos can be turned into posts while they can, and leaves what was agreed as it was', () => {
+    const off = planNotice(none, before('trialing', trialEnd, trialEnd));
+    vi.stubEnv('OURS_PHOTO_POSTS', 'true');
+    const on = planNotice(none, before('trialing', trialEnd, trialEnd));
+    expect(on?.lines).toEqual([off?.lines[0], 'Connect your channels, then turn photos of your work into posts, or write your own, and schedule them here: /launches']);
+    expect(on?.sections).toEqual(off?.sections);
+    vi.unstubAllEnvs();
+  });
+
   it('emails it for a plan paid for straight away', () => {
     // read a day late: it says the day the plan started
     const notice = planNotice(none, { ...before('active', null, later), currency: 'gbp' }, new Date(+start + day));
