@@ -6,9 +6,9 @@
 //
 // Rows that other rows point at are scrubbed, not deleted, so no upstream
 // foreign key can block the erasure. Every write is scoped to one
-// organisation; only the two "which ones still need erasing" lookups and the
-// check that no other organisation uses a file look across organisations,
-// because they run as a system sweep.
+// organisation; only the "which ones still need erasing" and "which files
+// still need removing" lookups and the check that no other organisation uses a
+// file look across organisations, because they run as a system sweep.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
@@ -21,6 +21,47 @@ export type ErasureKind = 'organisation' | 'channel';
 
 // The last part of a stored file's address, which is what storage deletes by.
 export const storedFileName = (path: string) => path.split('/').pop() || '';
+
+// Storage deletes by the last part of the address, so only an address
+// exactly as our storage hands it out is removed: for the cloud bucket, the
+// bucket then one file name; for local storage, the app's /uploads/ folder
+// then plain folder and file names (no "." or ".." parts, nothing empty).
+const SAFE_PART = /^[A-Za-z0-9._-]+$/;
+const safeParts = (rest: string) =>
+  rest.split('/').every((part) => SAFE_PART.test(part) && part !== '.' && part !== '..');
+export const isOurStoredFile = (path: string) => {
+  // far longer than any we hand out, and too long for the list of files to remove
+  if (path.length > 1000) return false;
+  if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
+    const site = process.env.FRONTEND_URL || '';
+    const local = site && path.startsWith(site + '/uploads/') ? path.slice(site.length) : path;
+    return local.startsWith('/uploads/') && safeParts(local.slice('/uploads/'.length));
+  }
+  // The prefix exactly as upstream's CloudflareStorage builds it.
+  const bucket = process.env.CLOUDFLARE_BUCKET_URL || '';
+  const name = path.slice(bucket.length + 1);
+  return !!bucket && path.startsWith(bucket + '/') && !name.includes('/') && safeParts(name);
+};
+
+// An account is closing (PlanRepository.closeAccount): upstream then clears its
+// channels' pictures, and nothing else says where those files are. The sweep
+// removes them, or leaves them if the closure stops after this and the channels
+// still show them.
+export async function listChannelPictures(
+  tx: Pick<Prisma.TransactionClient, 'integration' | 'oursFileRemoval'>,
+  orgIds: string[]
+) {
+  const channels = await tx.integration.findMany({
+    where: { organizationId: { in: orgIds }, picture: { not: null } },
+    select: { organizationId: true, picture: true },
+  });
+  await tx.oursFileRemoval.createMany({
+    data: channels
+      .filter(({ picture }) => isOurStoredFile(picture!))
+      .map(({ organizationId, picture }) => ({ organizationId, path: picture! })),
+    skipDuplicates: true,
+  });
+}
 
 // Same hashing upstream uses when it deletes an account
 // (IntegrationRepository.deleteIntegrationsForAccount).
@@ -78,7 +119,7 @@ const linkedInNotices = (identifier: string) =>
 @Injectable()
 export class ErasureRepository {
   constructor(
-    private _erasure: PrismaRepository<'oursErasure'>,
+    private _erasure: PrismaRepository<'oursErasure' | 'oursFileRemoval'>,
     private _upstream: PrismaRepository<
       | 'organization'
       | 'user'
@@ -191,6 +232,43 @@ export class ErasureRepository {
     });
   }
 
+  // A stored file that couldn't be removed just now, or that something else
+  // still uses, for a later sweep.
+  fileNotRemoved(orgId: string, path: string, inUse = false) {
+    const triedAt = new Date();
+    return this._erasure.model.oursFileRemoval.upsert({
+      where: { path },
+      create: { organizationId: orgId, path, triedAt, inUse },
+      update: { triedAt, inUse },
+      select: { id: true },
+    });
+  }
+
+  // Those files not tried since then, a page at a time, least recent try first.
+  filesToRemove(since: Date) {
+    return this._erasure.model.oursFileRemoval.findMany({
+      where: { triedAt: { lt: since } },
+      orderBy: [{ triedAt: 'asc' }, { id: 'asc' }],
+      take: PAGE,
+      select: { id: true, organizationId: true, path: true },
+    });
+  }
+
+  // How many couldn't be removed, and since when.
+  filesLeft() {
+    return this._erasure.model.oursFileRemoval.aggregate({
+      where: { inUse: false },
+      _count: true,
+      _min: { createdAt: true },
+    });
+  }
+
+  fileRemoved(orgId: string, id: string) {
+    return this._erasure.model.oursFileRemoval.deleteMany({
+      where: { id, organizationId: orgId },
+    });
+  }
+
   // Files to remove from storage before their rows are scrubbed: the media
   // library, the graphics attached to our captions and the owner's photos
   // with their touch-ups.
@@ -229,11 +307,14 @@ export class ErasureRepository {
   }
 
   // Which of these stored files another organisation still points at, so
-  // erasing one organisation never removes a file someone else uses. Storage
-  // deletes by file name, so a file counts as used when another organisation
-  // has any address ending in the same name (the bucket's older address
-  // included). Only the matching paths come back, nothing else from those rows.
-  async filesUsedElsewhere(orgId: string, paths: string[]) {
+  // erasing one organisation never removes a file someone else uses. Without
+  // an organisation: those that anyone still points at. Storage deletes by file
+  // name, so a file counts as used when a row has any address ending in the
+  // same name (the bucket's older address included). A post can show a file
+  // that isn't in its own media library, an article in its text, so posts and
+  // saved sets are looked through too. Only the matching paths come back,
+  // nothing else from those rows.
+  async filesUsedElsewhere(orgId: string | undefined, paths: string[]) {
     // An address without a file name can't be checked, so it counts as used.
     const used = new Set<string>(paths.filter((path) => !storedFileName(path)));
     const names = [...new Set(paths.map(storedFileName).filter((name) => !!name))];
@@ -242,8 +323,10 @@ export class ErasureRepository {
       const batch = names.slice(i, i + 100);
       const endings = (column: string) =>
         batch.map((name) => ({ [column]: { endsWith: '/' + name } }));
-      const other = { not: orgId };
-      const [media, drafts, clippings, clips, channels] = await Promise.all([
+      const naming = (column: string) =>
+        batch.map((name) => ({ [column]: { contains: '/' + name } }));
+      const other = orgId ? { not: orgId } : undefined;
+      const [media, drafts, clippings, clips, channels, photos, posts, sets] = await Promise.all([
         this._upstream.model.media.findMany({
           where: { organizationId: other, OR: [...endings('path'), ...endings('thumbnail')] },
           select: { path: true, thumbnail: true },
@@ -264,6 +347,22 @@ export class ErasureRepository {
           where: { organizationId: other, OR: endings('picture') },
           select: { picture: true },
         }),
+        this._ours.model.oursPhoto.findMany({
+          where: { organizationId: other, OR: [...endings('originalPath'), ...endings('editedPath')] },
+          select: { originalPath: true, editedPath: true },
+        }),
+        this._upstream.model.post.findMany({
+          where: {
+            organizationId: other,
+            deletedAt: null,
+            OR: [...naming('image'), ...naming('settings'), ...naming('content')],
+          },
+          select: { image: true, settings: true, content: true },
+        }),
+        this._upstream.model.sets.findMany({
+          where: { organizationId: other, OR: naming('content') },
+          select: { content: true },
+        }),
       ]);
       for (const path of [
         ...media.flatMap((item) => [item.path, item.thumbnail]),
@@ -271,8 +370,16 @@ export class ErasureRepository {
         ...clippings.map((clipping) => clipping.thumbnail),
         ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
         ...channels.map((channel) => channel.picture),
+        ...photos.flatMap((photo) => [photo.originalPath, photo.editedPath]),
       ]) {
         if (path) found.add(storedFileName(path));
+      }
+      const texts = [
+        ...posts.flatMap((post) => [post.image, post.settings, post.content]),
+        ...sets.map((set) => set.content),
+      ];
+      for (const name of batch) {
+        if (texts.some((text) => text?.includes('/' + name))) found.add(name);
       }
     }
     for (const path of paths) {
@@ -567,8 +674,8 @@ export class ErasureRepository {
   // A deleted organisation: everything the business wrote or uploaded, every
   // credential it stored, and all of our own rows about it. Kept: our AI cost
   // log, plan and usage counters except the sign-up source (billing records,
-  // no customer content), and the empty shells of upstream rows that others
-  // point at.
+  // no customer content), files still to be removed from storage, and the empty
+  // shells of upstream rows that others point at.
   async isDeletedOrganisation(orgId: string) {
     const deleted = await this._upstream.model.organization.findFirst({
       where: { id: orgId, deletedAt: { not: null } },

@@ -409,6 +409,8 @@ const CurrentPlan: FC<{
           Billing isn’t set up for this business yet. Please get in touch and we’ll sort it out.
         </p>
       )}
+      {/* OURS (2026-12-28): what changes is read out, after cancelling or keeping the plan. Empty, it takes no room but stays there for screen readers */}
+      <div role="status" aria-atomic="false" className="flex flex-col gap-[14px] empty:sr-only" data-testid="plan-state">
       {status === 'trialing' && trialEndsAt && (
         <p className="text-[14px]" data-testid="plan-trial">
           Your free trial ends on {formatDate(trialEndsAt)}
@@ -485,6 +487,7 @@ const CurrentPlan: FC<{
               `you’ve already scheduled unless you cancel them.${canStart && !closed ? ` Choose ${offer ? 'a plan' : 'Standard'} to carry on.` : ''}`}
         </p>
       )}
+      </div>
       {!data.current && (
         <Notice tone="attention" testId="plan-stale">
           We couldn’t reach billing just now, so this may be out of date. Refresh in a minute.

@@ -11,7 +11,7 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.se
 
 import { missedMessage, POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { sendStore } from '@gitroom/nestjs-libraries/ours/publishing/send.test.store';
-import { nameThePost, runNotice } from './delivery.notice';
+import { nameThePost, nextStep, runNotice } from './delivery.notice';
 import { recordRunFailure } from './failed.comment';
 import { holdBackForgotten, keepSearching, leaveUnsent } from './late.post';
 
@@ -166,6 +166,20 @@ describe('a notice', () => {
     expect(nameThePost('Failed.', '&lt;img src=x&gt; <img src=x>')).not.toMatch(/[<>&]/);
     expect(nameThePost('Failed.', 'a'.repeat(200))).toBe(`Failed. The post: “${'a'.repeat(60)}…”`);
     for (const nothing of ['', '<p></p>', null, undefined]) expect(nameThePost('Failed.', nothing)).toBe('Failed.');
+  });
+
+  it('of a post that didn’t go out says so, and where to see it', () => {
+    vi.stubEnv('FRONTEND_URL', 'https://app.example.test');
+    expect(nextStep('Your post didn’t go out on Facebook (Bakery)', 'Content flagged. The post: “Hello”')).toBe(
+      'Content flagged. The post: “Hello” It didn’t go out on Facebook (Bakery). See it in your calendar: https://app.example.test/launches');
+    // the owner's own words don't take the link away
+    expect(nextStep('Your post didn’t go out on X (Bakery)', nameThePost('Failed.', 'Put it in the calendar'))).toContain('/launches');
+    expect(nextStep('Your post didn’t go out on X (Bakery)', 'Too long. To start again, open it in the calendar and save it.')).toBe(
+      'Too long. To start again, open it in the calendar and save it. It didn’t go out on X (Bakery).');
+    for (const other of ['Check your post on Facebook (Bakery)', 'A comment didn’t go out on Facebook (Bakery)', 'Your post didn’t go out', 'Subject']) {
+      expect(nextStep(other, 'Failed.')).toBe('Failed.');
+    }
+    vi.unstubAllEnvs();
   });
 
   it('is found through the run, and still sent when the post can’t be read', async () => {

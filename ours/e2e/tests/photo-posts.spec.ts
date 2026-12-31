@@ -132,7 +132,8 @@ test('an owner who wants to see every post first says yes to each', async ({ pag
   await page.getByTestId('photo-posts-change').click();
   await page.getByTestId('photo-posts-ask-all').check();
   await page.getByTestId('photo-posts-create').click();
-  await expect(page.getByRole('heading', { name: 'Nothing is scheduled yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '2 posts need a quick look' })).toBeVisible();
+  await expect(page.getByText('Nothing is scheduled yet.')).toBeVisible();
   const held = page.getByTestId('photo-posts-held');
   await expect(held).toHaveCount(2);
   expect(await owner.queued()).toHaveLength(0);
@@ -279,6 +280,25 @@ test('photos carry on when the owner opens another page while they are being sen
   await expect(page.getByTestId('photo-posts-bar')).toBeVisible();
   await expect(page.getByText('Your photos are in. The bell tells you when your posts are ready.')).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => (await owner.queued()).length, { timeout: 20_000 }).toBe(6);
+});
+
+test('a pile that only waits for the owner can be left out at once', async ({ page }) => {
+  const owner = await ownerWithChannels(page);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.getByTestId('photo-posts-choose-input').setInputFiles(PHOTOS);
+  await expect(page.getByTestId('photo-posts-where')).toHaveText('On Facebook and Instagram');
+  await page.getByTestId('photo-posts-change').click();
+  await page.getByTestId('photo-posts-ask-all').check();
+  await page.getByTestId('photo-posts-create').click();
+  await expect(page.getByRole('heading', { name: '3 posts need a quick look' })).toBeVisible();
+  await page.getByRole('button', { name: 'Leave them all out' }).click();
+  const [yes, help] = await Promise.all(['[data-testid=photo-posts-undo-yes]', '#ours-support-button'].map((it) => page.locator(it).boundingBox()));
+  expect(yes!.y + yes!.height).toBeLessThan(help!.y);
+  await page.getByRole('button', { name: 'Yes, leave them out' }).click();
+  await expect(page.getByTestId('photo-posts-undone')).toHaveText('Nothing from these photos will go out.');
+  await page.reload();
+  await expect(page.getByTestId('photo-posts-undone')).toBeVisible();
+  expect(await owner.queued()).toHaveLength(0);
 });
 
 test('posts never go to a Page the owner left out, and it is named', async ({ page }) => {

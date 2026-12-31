@@ -17,13 +17,13 @@ it('sends only the fixed assistants destination to sign-in', async () => {
   expect(Array.from(login.searchParams)).toEqual([['returnUrl', '/connect-claude']]);
 });
 
-it('leaves signed-in visits, neighbours and the signed-out consent route alone', async () => {
+it('leaves signed-in visits and the signed-out consent route alone, and gives neighbours no return', async () => {
   const signedIn = await proxy(new NextRequest(origin + '/connect-claude', {
     headers: { cookie: 'auth=fixture' },
   }));
   expect(signedIn.headers.get('location')).toBeNull();
   const other = await proxy(new NextRequest(origin + '/connect-claude/other'));
-  expect(other.headers.get('location')).toBe(origin + '/auth');
+  expect(other.headers.get('location')).toBe(origin + '/auth/login');
   const consent = await proxy(new NextRequest(origin + '/oauth/authorize-connector'));
   expect(consent.headers.get('location')).toBeNull();
 });

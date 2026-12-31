@@ -7,7 +7,8 @@
 // - when the backend starts, and once a day after that, to catch anything a
 //   failed or interrupted run left, and anything deleted before this existed.
 // Every run is safe to repeat: a target is recorded once it is fully erased,
-// and one that fails is retried next time.
+// and one that fails is retried next time. So is a stored file that couldn't
+// be removed, whoever asked for it (`removeFile`).
 import {
   Injectable,
   Logger,
@@ -18,28 +19,13 @@ import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import {
   ErasureRepository,
   isErasedChannel,
+  isOurStoredFile,
 } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Storage deletes by the last part of the address, so only an address
-// exactly as our storage hands it out is removed: for the cloud bucket, the
-// bucket then one file name; for local storage, the app's /uploads/ folder
-// then plain folder and file names (no "." or ".." parts, nothing empty).
-const SAFE_PART = /^[A-Za-z0-9._-]+$/;
-const safeParts = (rest: string) =>
-  rest.split('/').every((part) => SAFE_PART.test(part) && part !== '.' && part !== '..');
-export const isOurStoredFile = (path: string) => {
-  if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
-    const site = process.env.FRONTEND_URL || '';
-    const local = site && path.startsWith(site + '/uploads/') ? path.slice(site.length) : path;
-    return local.startsWith('/uploads/') && safeParts(local.slice('/uploads/'.length));
-  }
-  // The prefix exactly as upstream's CloudflareStorage builds it.
-  const bucket = process.env.CLOUDFLARE_BUCKET_URL || '';
-  const name = path.slice(bucket.length + 1);
-  return !!bucket && path.startsWith(bucket + '/') && !name.includes('/') && safeParts(name);
-};
+// Storage is taken to be down after this many files in a row can't be removed.
+const STORAGE_DOWN_AFTER = 5;
 
 @Injectable()
 export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -84,11 +70,15 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async run(orgId?: string) {
+    const started = new Date();
     try {
       if (!orgId) {
         await this.sweepOrganisations();
       }
       await this.sweepChannels(orgId);
+      if (!orgId) {
+        await this.sweepFiles(started);
+      }
     } catch (e) {
       this._logger.error(`Erasure sweep failed: ${(e as Error)?.message}`);
     }
@@ -184,6 +174,69 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     return erased;
   }
 
+  // Removes a file from storage. One that can't be removed just now is written
+  // down and tried again by later sweeps, so the caller can forget it: false
+  // then. Only throws when it couldn't be written down either.
+  async removeFile(
+    orgId: string,
+    path: string,
+    storage = UploadFactory.createStorage()
+  ) {
+    try {
+      await storage.removeFile(path);
+    } catch (e) {
+      // local storage says so when a file is already gone; the cloud doesn't mind
+      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        await this._repository.fileNotRemoved(orgId, path);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // The files written down before this sweep started. One that anything in the
+  // app still points at, of any business, stays, and is looked at again next time.
+  async sweepFiles(started = new Date()) {
+    const storage = UploadFactory.createStorage();
+    let removed = 0;
+    let failedInARow = 0;
+    while (failedInARow < STORAGE_DOWN_AFTER) {
+      const page = await this._repository.filesToRemove(started);
+      if (!page.length) {
+        break;
+      }
+      const inUse = await this._repository.filesUsedElsewhere(
+        undefined,
+        page.map((file) => file.path)
+      );
+      for (const { id, organizationId, path } of page) {
+        if (inUse.has(path)) {
+          await this._repository.fileNotRemoved(organizationId, path, true);
+          continue;
+        }
+        if (!(await this.removeFile(organizationId, path, storage))) {
+          if (++failedInARow === STORAGE_DOWN_AFTER) {
+            break;
+          }
+          continue;
+        }
+        failedInARow = 0;
+        removed++;
+        await this._repository.fileRemoved(organizationId, id);
+      }
+    }
+    if (removed) {
+      this._logger.log(`Removed ${removed} stored file(s) from the list of files to remove`);
+    }
+    const left = await this._repository.filesLeft();
+    if (left._count) {
+      this._logger.error(
+        `${left._count} stored file(s) still to be removed, the oldest since ${left._min.createdAt?.toISOString()}`
+      );
+    }
+    return removed;
+  }
+
   // The stored picture is removed before the row is scrubbed, so if the scrub
   // fails the next sweep still knows where it was. A channel that is already
   // erased is only recorded.
@@ -220,8 +273,8 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // The copy of the channel's picture we stored when it was connected. Only a
   // file of our storage is removed, never one something else in this or any
-  // other organisation still uses, and one that is already gone, or can't be
-  // removed, doesn't stop the erasure.
+  // other organisation still uses, and one that can't be removed is left to a
+  // later sweep.
   private async removeChannelPicture(
     orgId: string,
     channelId: string,
@@ -234,23 +287,24 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     if (
       !storage.isStoredUrl(picture) ||
       !isOurStoredFile(picture) ||
-      (await this._repository.pictureInUse(orgId, channelId, picture)) ||
-      (await this._repository.filesUsedElsewhere(orgId, [picture])).has(picture)
+      (await this._repository.pictureInUse(orgId, channelId, picture))
     ) {
       return;
     }
-    try {
-      await storage.removeFile(picture);
-    } catch {
+    if ((await this._repository.filesUsedElsewhere(orgId, [picture])).has(picture)) {
+      await this._repository.fileNotRemoved(orgId, picture, true);
+      return;
+    }
+    if (!(await this.removeFile(orgId, picture, storage))) {
       this._logger.warn(
-        `channel=${channelId} org=${orgId}: its stored picture could not be removed (already gone or outside storage)`
+        `channel=${channelId} org=${orgId}: its stored picture could not be removed, trying again later`
       );
     }
   }
 
-  // A file that is already gone, or can't be removed, doesn't stop the rest:
-  // the rows that point at it are scrubbed either way. A file another
-  // organisation also points at stays.
+  // A file that can't be removed is left to a later sweep and doesn't stop the
+  // rest: the rows that point at it are scrubbed either way. A file another
+  // organisation also points at stays until nothing does.
   private async removeFiles(orgId: string) {
     const files = await this._repository.storedFiles(orgId);
     if (!files.length) {
@@ -260,16 +314,16 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     const ours = files.filter(isOurStoredFile);
     const shared = await this._repository.filesUsedElsewhere(orgId, ours);
     let failed = 0;
-    for (const file of ours.filter((path) => !shared.has(path))) {
-      try {
-        await storage.removeFile(file);
-      } catch {
+    for (const file of ours) {
+      if (shared.has(file)) {
+        await this._repository.fileNotRemoved(orgId, file, true);
+      } else if (!(await this.removeFile(orgId, file, storage))) {
         failed++;
       }
     }
     if (failed) {
       this._logger.warn(
-        `org=${orgId}: ${failed} of ${files.length} stored file(s) could not be removed (already gone or outside storage)`
+        `org=${orgId}: ${failed} of ${files.length} stored file(s) could not be removed, trying again later`
       );
     }
   }
