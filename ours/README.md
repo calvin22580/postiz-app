@@ -736,6 +736,8 @@ A pretend channel for testing and demos without platform approvals.
 - Enable with `SANDBOX_CHANNEL_ENABLED=true` (backend and orchestrator). Off by default.
 - Connect it from "Add channel" → "Sandbox (test only, never publishes)". It
   asks only for a name, stored as `Sandbox · <name>`.
+  The live site hides it there (`sandbox` in `HIDDEN_PROVIDERS`, since
+  30/12/2026); a Sandbox channel that is already connected keeps working.
 - Posts go through the normal scheduler. When the workflow fires, the provider
   records the post (log line `[SANDBOX - NOT PUBLISHED]`) and returns a release
   link to `/sandbox/<postId>`, our own page that says plainly nothing was
