@@ -478,12 +478,12 @@ describe('late refunds', () => {
     expect(oursBillingReview.updateMany.mock.calls).toEqual([[{
       where: { id: { in: cases.flatMap(([, , , ids]) => ids) }, resolvedAt: null }, data: { resolvedAt: later, resolution: 'refunded' },
     }]]);
-    // only what is still open is read, and only for those with a later plan
+    // only what is still open is read, or says it went back, and only for those with a later plan
     const all = cases.map(([id]) => id);
     expect(oursBillingReview.findMany.mock.calls.map(([{ where }]) => where)).toEqual([
       { paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, invoiceId: { not: null }, amount: { gt: 0 } },
       {
-        paymentProvider: 'autumn', resolvedAt: null, kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] },
+        paymentProvider: 'autumn', OR: [{ kind: { in: ['refund', 'partial-refund'] } }, { kind: { in: ['refund-late', 'dispute'] }, resolvedAt: null }],
         organizationId: { in: all.filter((id) => !['still-running', 'no-plan'].includes(id)) },
       },
     ]);

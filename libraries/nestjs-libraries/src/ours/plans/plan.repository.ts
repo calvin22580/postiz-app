@@ -1123,8 +1123,9 @@ export class PlanRepository {
       if (!asked.length) return 0;
       const others = await oursBillingReview.findMany({
         where: {
-          paymentProvider, organizationId: { in: [...new Set(asked.map((a) => a.organizationId))] }, resolvedAt: null,
-          kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] },
+          paymentProvider, organizationId: { in: [...new Set(asked.map((a) => a.organizationId))] },
+          // OURS (2026-12-28): a refund entry a person closed first still says it went back
+          OR: [{ kind: { in: ['refund', 'partial-refund'] } }, { kind: { in: ['refund-late', 'dispute'] }, resolvedAt: null }],
         },
         select: { id: true, organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true, amount: true },
       });
