@@ -1,5 +1,6 @@
 import { Context } from '@temporalio/activity';
 import type { PrismaClient } from '@prisma/client';
+import { blogSiteFor } from '@gitroom/nestjs-libraries/ours/blog/blog.sites';
 import { runRoot } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { sentence } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
@@ -27,6 +28,15 @@ export function nameThePost(message: string, content?: string | null) {
   return `${sentence(message)} The post: “${text.length > 60 ? text.slice(0, 60).trimEnd() + '…' : text}”`;
 }
 
+// OURS (2026-12-25): the workflows say "published" for every post that went
+// out, also one the owner asked to be saved on their website as a draft, or
+// kept from visitors there.
+const PUBLISHED = /^Your post has been published on /;
+export function unpublishedNotice(subject: string, message: string, draft: boolean) {
+  const saved = draft ? 'Your post has been saved as a draft on ' : 'Your post has been sent, but visitors can’t see it yet, on ';
+  return { subject: subject.replace(PUBLISHED, saved), message: message.replace(PUBLISHED, saved) };
+}
+
 // OURS (2026-12-27): the bell shows only the message, and "Content flagged"
 // alone doesn't say that the post isn't out, or where to look. What the owner
 // can do depends on the reason, so the message itself says that.
@@ -39,11 +49,18 @@ export function nextStep(subject: string, message: string) {
 // The workflows don't pass the post, but their run is named after it.
 export async function runNotice(db: PrismaClient, organizationId: string, subject: string, message: string, type: string) {
   const notice = deliveryNotice(subject, message, type);
-  if (type === 'success') return notice;
+  if (type === 'success' && !PUBLISHED.test(subject)) return notice;
   try {
     const { workflowId } = Context.current().info.workflowExecution;
     const id = workflowId.startsWith('post_') && await runRoot(db, organizationId, workflowId);
-    const post = id && await db.post.findFirst({ where: { organizationId, id }, select: { content: true } });
+    const post = id && await db.post.findFirst({
+      where: { organizationId, id }, select: { content: true, settings: true, integration: { select: { providerIdentifier: true } } },
+    });
+    if (type === 'success') {
+      const site = post && blogSiteFor(post.integration.providerIdentifier);
+      const chosen = site?.read(JSON.parse(post.settings || '{}'));
+      return chosen && !chosen.live ? unpublishedNotice(subject, message, chosen.draft) : notice;
+    }
     return post ? { ...notice, message: nextStep(notice.subject, nameThePost(notice.message, post.content)) } : notice;
   } catch {
     return notice;

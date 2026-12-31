@@ -1,17 +1,24 @@
-// OURS: blog post endpoints (B1), under /ours/blog-posts. The organisation
+// OURS: blog post endpoints (B1, B2), under /ours/blog-posts. The organisation
 // always comes from the signed-in session. Everything answers 404 unless
 // OURS_BLOG_POSTS=true, except the overview, which says it is off.
 import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
+import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
+import {
+  AuthorizationActions,
+  Sections,
+} from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
 import {
   RejectReasonDto,
   RewriteCaptionDto,
 } from '@gitroom/nestjs-libraries/ours/captions/dtos/caption.dto';
 import {
+  ApproveBlogPostDto,
   EditBlogPostDto,
+  SendBlogPostDto,
   WriteBlogPostDto,
 } from '@gitroom/nestjs-libraries/ours/blog/dtos/blog.post.dto';
 
@@ -30,10 +37,27 @@ export class BlogPostsController {
     return this._blogPostService.startWriting(org.id, body.news);
   }
 
-  // Approving publishes nothing: the owner copies the post into their website.
+  // Approving here publishes nothing: the owner copies the post into their website.
   @Post('/:id/approve')
-  approve(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
-    return this._blogPostService.approve(org.id, id);
+  approve(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: ApproveBlogPostDto
+  ) {
+    return this._blogPostService.approve(org.id, id, body.version);
+  }
+
+  // B2: approves the post, if it is still waiting, and puts it in the calendar
+  // for the owner's connected website. It creates a post, so it counts towards
+  // the plan's monthly posts.
+  @Post('/:id/send')
+  @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
+  send(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Body() body: SendBlogPostDto
+  ) {
+    return this._blogPostService.send(org.id, id, body);
   }
 
   @Put('/:id/words')
@@ -42,7 +66,7 @@ export class BlogPostsController {
     @Param('id') id: string,
     @Body() body: EditBlogPostDto
   ) {
-    return this._blogPostService.editWords(org.id, id, body);
+    return this._blogPostService.editWords(org.id, id, body, body.version);
   }
 
   @Post('/:id/reject')
