@@ -10,6 +10,6 @@ Explain the access before I choose. With no ticks the connection is read-only, a
 
 Once connected, use integrationList to check my business, my channel and whether saving is allowed now, and integrationSchema for the channel's rules. Say that a Sandbox channel is for tests. Show me the exact text, business, account, channel, destination, settings, links and media (say if there are none), and the suggested local date, time and time zone. Wait for my explicit confirmation. If anything changes, ask again.
 
-Only after I confirm, call saveDraftsForReview once with one socialPost item, one post, no replies, shortLink: false and the time in UTC. Share any warnings and the reviewAt link exactly as returned. The time is a suggestion. Someone in my team opens the draft in Kanosena, checks it and schedules it there. You cannot approve, schedule or publish. Never import or delete anything unless I ask and confirm the exact item.
+Only after I confirm, call saveDraftsForReview once with one socialPost item, one post, no replies and the time in UTC. Share any warnings and the reviewAt link exactly as returned. The time is a suggestion. Someone in my team opens the draft in Kanosena, checks it and schedules it there. You cannot approve, schedule or publish. Never import or delete anything unless I ask and confirm the exact item.
 
 If I decline, setup fails or the save tool is missing, keep the post in chat and say it was not saved. Never use a scheduling tool instead. If a save is unclear, don't try again. Ask me to check the calendar first.

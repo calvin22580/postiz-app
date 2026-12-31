@@ -1,5 +1,6 @@
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { EmailInterface } from '@gitroom/nestjs-libraries/emails/email.interface';
+import { COMPANY } from '@gitroom/nestjs-libraries/ours/email/email.layout'; // OURS (2026-12-27)
 
 // Without SES_ACCESS_KEY the default AWS credential chain is used
 // (AWS_* env vars, ECS task role, EC2 instance profile)
@@ -41,7 +42,7 @@ export class SesProvider implements EmailInterface {
       new SendEmailCommand({
         FromEmailAddress: `${fromName} <${emailFromAddress}>`,
         Destination: { ToAddresses: [to] },
-        ...(replyTo && { ReplyToAddresses: [replyTo] }),
+        ReplyToAddresses: [replyTo || COMPANY.contactEmail], // OURS (2026-12-27): a reply reaches our support
         Content: {
           Simple: {
             Subject: { Data: subject, Charset: 'UTF-8' },

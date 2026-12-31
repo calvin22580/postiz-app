@@ -140,15 +140,20 @@ export class ChargedPostsService {
     const repeats = wanted.filter(({ post, over }) => !over && most(post.every));
     // Five refused dates in a row end a repeat, so one that no month has room
     // for isn't taken, nor one that a later month has no room for: the next
-    // twelve, and any other with posts waiting.
+    // twelve, any other with posts waiting, and the first twelve of a repeat
+    // that starts later. The nearest sixty, which is a look-up each.
     const often = repeats.reduce((sum, { post, size }) => sum + most(post.every) * size, 0);
     if (often > monthly) throw this.refusal(repeatTooOften(identifier, monthly, often, threaded));
     const first = new Set(posts.map(({ date }) => monthOf(date)));
+    const year = (month: string) =>
+      Array.from({ length: 13 }, (_, i) => dayjs.utc(`${month}-01`).add(i, 'month').format('YYYY-MM'));
+    const starts = repeating.map((thread) => monthOf(rootOf(thread)?.publishDate));
     const later = repeats.flatMap(({ post }) => [
-      ...Array.from({ length: 12 }, (_, i) => dayjs.utc(`${monthOf(post.date)}-01`).add(i + 1, 'month').format('YYYY-MM')),
+      ...year(monthOf(post.date)),
       ...[...once.keys()].filter((month) => month > monthOf(post.date)),
+      ...starts.filter((month) => month > monthOf(post.date)).flatMap(year),
     ]);
-    for (const month of new Set([...first, ...later])) {
+    for (const month of new Set([...first, ...[...new Set(later)].sort().slice(0, 60)])) {
       const count = (some: Stored[]) => some.reduce((sum, thread) => sum + left(thread, month), 0);
       const asked = wanted.reduce((sum, { post, thread, root, over, size }) => {
         if (over) return sum;

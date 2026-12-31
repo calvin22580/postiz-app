@@ -35,3 +35,13 @@ export const signedOutSettingsLogin = (
   if (settings) login.searchParams.set('returnUrl', '/settings');
   return login;
 };
+
+// OURS (2026-12-27): the same for any other page of the app, such as the
+// calendar our emails link to. Upstream opens /auth, the form that starts a
+// free trial, so a customer in a hurry could think their account had gone.
+// The front page and a channel's return stay upstream's, as does an address
+// upstream could read as a sign-in's return (above, and Google's).
+export const signedOutPageLogin = (url: Pick<URL, 'href' | 'pathname'>) =>
+  url.pathname === '/' || url.pathname.startsWith('/integrations/') || /google|settings/.test(url.href)
+    ? null
+    : new URL('/auth/login', url.href);

@@ -19,6 +19,12 @@ const HELP: Record<Block, string> = {
 // page (upstream v2.30.0), which has no room for the help panel.
 export const deletionBlockedMessage = (reason: Block) => HELP[reason] || HELP.unverified;
 
+// OURS (2026-12-27): said before the last question. The terms say to ask
+// us for a copy before the account goes: nothing comes back afterwards.
+// Left out when only a login goes, as the posts stay with the team.
+export const copyFirst = () =>
+  `If you want a copy of your posts and photos, email ${process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || legalFacts().contactEmail} and wait for it before you delete your account.`;
+
 // the reasons a refusal (409) can give; anything else is treated as unchecked
 const REFUSALS: Block[] = ['subscription', 'pending', 'owner'];
 

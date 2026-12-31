@@ -223,14 +223,33 @@ describe('with photos on', () => {
     const html = page(slug);
     const trades = [...html.querySelectorAll<HTMLInputElement>('[name=job]')].map(({ value }) => value);
     expect(trades).toEqual(advertJobs.map(({ word }: { word: string }) => word));
-    expect(html.querySelectorAll('.for')).toHaveLength(trades.length);
-    // advert.css has one line for each trade
-    const css = readFileSync(join(photos, 'advert.css'), 'utf8');
+    expect(html.querySelectorAll('#how .for')).toHaveLength(trades.length);
+    // start.css has one line for each trade
+    const css = readFileSync(join(photos, 'start.css'), 'utf8');
     expect(css).toContain(`label:nth-of-type(${trades.length}) :checked) .for:nth-child(${trades.length})`);
     for (const el of html.querySelectorAll('main a[href^="/"]:not([href$="/go"]), .hero img, main img')) {
       const file = (el.getAttribute('href') ?? el.getAttribute('src'))!.split('#')[0];
       expect(existsSync(join(photos, file.endsWith('/') ? file + 'index.html' : file)), file).toBe(true);
     }
+  });
+
+  it.each(Object.keys(labels))('keeps the guides’ styles off the example on /start/%s/', (slug) => {
+    // both load pages.css, where a tool's .stage once laid these pictures over the words and the button
+    const html = page(slug);
+    const style = document.createElement('style');
+    style.textContent = readFileSync(join(photos, 'pages.css'), 'utf8');
+    document.head.replaceChildren(style);
+    document.body.innerHTML = html.body.innerHTML;
+    for (const el of document.querySelectorAll('.stage, .stage img')) expect(getComputedStyle(el).position, el.outerHTML.slice(0, 80)).not.toMatch(/absolute|relative/);
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+  });
+
+  it.each(Object.keys(labels))('loads nothing on /start/%s/ that an ad blocker stops for its name', (slug) => {
+    // EasyList blocks /advert.css and /adverts.css on every website, so the page would lose its layout
+    const files = [...page(slug).querySelectorAll('link[rel=stylesheet], script[src], img')].map((el) => (el.getAttribute('href') ?? el.getAttribute('src'))!);
+    expect(files.length).toBeGreaterThan(5);
+    expect(files.filter((file) => /(?:^|[/_-])(?:ads?|adverts?|advertis\w*|banners?|sponsor\w*)(?=[./_-])/i.test(file))).toEqual([]);
   });
 
   it('keeps to OpenAI’s rules, says it isn’t OpenAI’s, and says who reads the photos', () => {
@@ -308,6 +327,21 @@ describe('with photos on', () => {
     salons.dispatchEvent(new Event('change'));
     expect(box.value).toContain('Buns, tray 40');
     vi.useRealTimers();
+  });
+
+  it('shows a photo and its post at the top of the ChatGPT photos page on a phone, for the trade picked', () => {
+    const html = page('chatgpt-photos');
+    const peek = html.querySelector('.hero h1 + .peek')!;
+    expect(peek.getAttribute('aria-hidden')).toBe('true');
+    const shown = [...peek.querySelectorAll('.for')];
+    expect(shown).toHaveLength(advertJobs.length);
+    shown.forEach((el, i) => {
+      const [photo, , copy] = advertJobs[i].posts[0];
+      expect(el.querySelector('img')!.getAttribute('src')).toBe(`/photos/${photo}.webp`);
+      expect(words(el)).toBe(`Example post ${copy}`);
+    });
+    // pages.css is on every guide, so a name it uses would move this card
+    expect(readFileSync(join(photos, 'pages.css'), 'utf8')).not.toMatch(/\.peek\b/);
   });
 
   it('promises to take a whole list only once the app does', () => {

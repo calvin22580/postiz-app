@@ -125,11 +125,11 @@ describe('the built pages', () => {
     return out;
   };
 
-  it('have the script only while something is on, and never on the reviewed pages', () => {
+  it('have the script only while something is on, and never on the reviewed pages or the list other websites show', () => {
     const on = build('--posthog-key', 'phc_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6');
     const reviewed = ['app', 'data-deletion', 'privacy', 'terms'].map((page) => join(page, 'index.html'));
     const without = pages(on).filter((page) => !readFileSync(join(on, page), 'utf8').includes(SCRIPT));
-    expect(without.sort()).toEqual(reviewed);
+    expect(without.sort()).toEqual([...reviewed, join('guides', 'make-a-dates-calendar', 'embed.html')].sort());
     expect(readFileSync(join(on, 'visitors/visitors.js'), 'utf8')).toContain('phc_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6');
 
     const live = site();

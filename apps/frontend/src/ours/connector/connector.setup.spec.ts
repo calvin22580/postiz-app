@@ -69,7 +69,7 @@ describe('signed-out guide', () => {
       /Read-only access.*Draft access adds saves.*public media copies.*waiting drafts.*each need a separate tick/
     );
     const access = screen.getByTestId('connector-what-it-can-do');
-    expect(access.textContent).toMatch(/unpublished posts.*app and its provider.*business ID.*Anyone with the new link/);
+    expect(access.textContent).toMatch(/unpublished posts.*app and its provider.*Anyone with the new link/);
     expect(access.compareDocumentPosition(screen.getByTestId('connector-add-to-claude')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(guidance).toContain('When moving to connector 2.0.0, earlier draft access needs fresh sign-in and explicit consent');
     expect(guidance).toContain('Unchanged read-only connections can stay as they are');
@@ -223,7 +223,7 @@ describe('AI assistants', () => {
       expect(prompt).toMatch(/permission.*listDiscordChannels.*listPinterestBoards.*Confirm the destination.*Never guess IDs/);
       expect(prompt).toMatch(/exact text.*business.*channel settings.*links and media.*time zone.*explicit confirmation.*one draft/);
       expect(prompt).toMatch(/Only then call saveDraftsForReview once.*one socialPost item.*one post in postsAndComments/);
-      expect(prompt).toMatch(/no replies.*UTC.*shortLink: false/);
+      expect(prompt).toMatch(/no replies.*UTC/);
       expect(prompt).toContain('Never upload, delete, approve, schedule or publish');
       expect(prompt).toMatch(/only for waiting_for_review.*reviewAt exactly.*#draft=.*Open in calendar.*View day.*channel, time and preview.*full draft.*editor.*never retry automatically.*check the calendar/);
     }
@@ -259,7 +259,7 @@ describe('AI assistants', () => {
         expect(prompt).toContain('Do not use an older connection instead');
         expect(prompt).toContain('Only saveDraftsForReview can save this draft. If the server or client lacks it, stop and keep the post in chat.');
         expect(prompt).toContain('Never try an older tool or a scheduling tool instead');
-        expect(prompt).toMatch(/explicit confirmation.*ask again.*call saveDraftsForReview once.*one socialPost item.*one post in postsAndComments.*no replies.*shortLink: false/);
+        expect(prompt).toMatch(/explicit confirmation.*ask again.*call saveDraftsForReview once.*one socialPost item.*one post in postsAndComments.*no replies.*UTC time/);
         expect(prompt).toMatch(/only for waiting_for_review.*reviewAt exactly.*#draft=.*verified match.*full draft.*authorised team member.*never retry automatically/);
         expect(prompt.includes('businessProfileTool')).toBe(profileShared);
         expect(prompt.includes('shared profile details')).toBe(profileShared);

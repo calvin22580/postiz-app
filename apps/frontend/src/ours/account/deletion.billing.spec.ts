@@ -182,7 +182,17 @@ describe('confirmation shared with the deletion-link page', () => {
     mountConfirm();
     fireEvent.click(screen.getByText('Confirm'));
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(confirm.mock.calls[0][0]).toMatch(/^If you want a copy of your posts and photos, email \S+@\S+ and wait for it before you delete your account\. /);
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about a copy to a team member, whose team keeps the posts', async () => {
+    request.mockImplementation(async () => Response.json({ hasSubscription: false, hasAdditionalMembers: false, closesBusiness: false }));
+    confirm.mockResolvedValue(false);
+    mountConfirm();
+    fireEvent.click(screen.getByText('Confirm'));
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(confirm.mock.calls[0][0]).toMatch(/^Your login will be deleted\. Your team keeps its posts and channels\./);
   });
 });
 

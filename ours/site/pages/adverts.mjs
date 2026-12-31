@@ -18,7 +18,7 @@
 
 import { faq, hero, onePost, steps } from './basics.mjs';
 import { COMPANY, notYetLine, promises } from './company.mjs';
-import { PHOTO_CHANNELS, PHOTO_LIMIT, advertJobs, storyStage, storySteps } from './photo-story.mjs';
+import { PHOTO_CHANNELS, PHOTO_LIMIT, advertJobs, storyPeek, storyStage, storySteps } from './photo-story.mjs';
 import { businesses } from './showcase.mjs';
 
 export const START_PATH = '/start/';
@@ -137,11 +137,12 @@ export const adverts = [
     label: 'ad-chatgpt-b',
     onlyWithPhotos: true,
     lean: 'photos',
+    // a post under the headline on a phone. Facebook's and Google's longer openings leave no room for it.
+    peek: true,
     title: 'Your photos, a week of posts',
     description: 'Choose photos of your work and press one button. Kanosena writes the posts and puts them on Facebook and Instagram, one a day.',
     h1Html: 'Your photos. <span class="hl">A week of posts</span>',
-    lede: 'Pick photos of your work and press one button. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Already got posts from ChatGPT? You can use those instead.',
-    withList: { lede: 'Pick photos of your work and press one button. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Already got posts from ChatGPT? Paste those in instead.' },
+    lede: 'Pick photos of your work. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day.',
     note: NOT_OPENAI,
   },
 ];
@@ -211,10 +212,11 @@ const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tiers
     name: advert.title,
     title: `${advert.title} | Kanosena`,
     description: advert.description,
-    look: ['photo-story', 'advert'],
+    look: ['photo-story', 'start'],
     scripts: [...(advert.lean === 'paste' ? ['start-list'] : []), 'start-trade'],
     heroContent: hero(esc, {
       h1Html: advert.h1Html,
+      ...(advert.peek && { under: storyPeek(esc, advertJobs) }),
       lede: advert.lede,
       ctas: `<a class="btn" href="${trialUrl}">${start}</a>`,
       small: `${trialDays}-day free trial, then from ${price} a month unless you cancel. Card needed.`,

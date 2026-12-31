@@ -3,7 +3,7 @@
 // the media library read as empty: "No posts", "You don't have any media yet",
 // no channels. An owner thought everything they had scheduled was gone. This
 // says it couldn't be loaded, and that nothing is lost. SWR keeps trying by
-// itself, and the notice goes when an answer arrives.
+// itself, Try again asks at once, and the notice goes when an answer arrives.
 import { FC } from 'react';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
@@ -18,13 +18,18 @@ export const answered = async (response: Response) => {
   return response.json();
 };
 
-export const DidNotLoad: FC<{ what: 'posts' | 'media' }> = ({ what }) => {
+export const DidNotLoad: FC<{ what: 'posts' | 'media' | 'notifications'; retry: () => void }> = ({ what, retry }) => {
   const t = useT();
   return (
     <div role="alert" className="mx-auto my-[12px] w-full max-w-[520px] rounded-[12px] bg-newColColor p-[16px] text-center text-[14px] leading-[1.6] text-newTextColor">
       {what === 'media'
         ? t('ours_media_not_loaded', 'We couldn’t load your photos and videos. They’re safe. We’ll keep trying. If this doesn’t go away, check your connection.')
-        : t('ours_calendar_not_loaded', 'We couldn’t load your calendar. Your posts and channels are safe. We’ll keep trying. If this doesn’t go away, check your connection.')}
+        : what === 'notifications'
+        ? t('ours_notifications_not_loaded', 'We couldn’t load your notifications just now.')
+        : t('ours_calendar_not_loaded', 'We couldn’t load your calendar. Your posts and channels are safe. We’ll keep trying. If this doesn’t go away, check your connection.')}{' '}
+      <button type="button" className="underline underline-offset-4" onClick={retry}>
+        {t('try_again', 'Try again')}
+      </button>
     </div>
   );
 };
@@ -35,4 +40,12 @@ export const useDidNotLoad = () => {
   return failed || (!!error && !channels?.length);
 };
 
-export const CalendarDidNotLoad: FC = () => (useDidNotLoad() ? <DidNotLoad what="posts" /> : null);
+export const CalendarDidNotLoad: FC = () => {
+  const { reloadCalendarView } = useCalendar();
+  const { mutate: reloadChannels } = useIntegrationList();
+  const retry = () => {
+    reloadCalendarView();
+    reloadChannels();
+  };
+  return useDidNotLoad() ? <DidNotLoad what="posts" retry={retry} /> : null;
+};
