@@ -266,7 +266,7 @@ function qrPage(esc) {
       ['Colours', 'Dark on white', 'With a clear white edge all round'],
       ['Before you print', 'Scan it yourself', 'On an iPhone and an Android if you can'],
     ]),
-    body: `<section id="make" class="band butter">
+    body: `<section id="make" class="band butter ph-no-capture">
     <div class="wrap split">
       <div><h2>Make your code and sign</h2>
         <p>Your link isn’t sent to us or saved. The code is drawn on your own device.</p>

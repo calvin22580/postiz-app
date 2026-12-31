@@ -155,7 +155,7 @@ const icon = (name) => `<img src="/platforms/large/${name.toLowerCase()}.png" wi
 const pasteBox = (esc, several) => {
   const [buns, , evening] = businesses[0].posts;
   const planned = { 0: ['08:00', buns], 4: ['17:00', evening] };
-  return `<div class="paste" id="try">
+  return `<div class="paste ph-no-capture" id="try">
         <div class="words" hidden>
           <label for="words">Paste one of your posts</label>
           <textarea id="words" rows="3" autocomplete="off" placeholder="Paste it here, or type a few words" data-several="${esc(several)}" aria-describedby="said"></textarea>
@@ -188,7 +188,7 @@ const listOf = ({ posts }) => posts.slice(0, 3).map(([photo, , words], i) => [..
 const upper = (word) => word[0].toUpperCase() + word.slice(1);
 const listBox = (esc) => {
   const [first] = advertJobs;
-  return `<div class="paste listed" id="try">
+  return `<div class="paste listed ph-no-capture" id="try">
         <fieldset class="picks"><legend>Your work</legend>${advertJobs.map(({ word }, i) => `<label><input type="radio" name="job" value="${esc(word)}" autocomplete="off"${i ? '' : ' checked'}><span>${esc(upper(word))}</span></label>`).join('')}</fieldset>
         <div class="words">
           <label for="words">Paste your posts</label>

@@ -121,7 +121,7 @@ export function page(esc, { accountsPath, price, trialShort, tiers, photos }) {
       ['5 accounts, 2 people', `${leastForTwo.pounds} to ${mostForTwo.pounds} a month`, `${leastForTwo.tool} to ${mostForTwo.tool}, not counting ours`],
       ['Facebook and Instagram only', 'Free', 'With Meta Business Suite. Try it before you pay for anything'],
     ]),
-    body: `<section id="calculator" class="band butter">
+    body: `<section id="calculator" class="band butter ph-no-capture">
     <div class="wrap split">
       <div><h2>Your accounts</h2>
         <p>Count each Facebook Page, Instagram account and profile you want to post to. Nothing you choose is sent to us or saved.</p>

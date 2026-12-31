@@ -200,5 +200,9 @@ describe('the built pages', () => {
     expect(headers).toMatch(/connect-src 'self' https:\/\/eu\.i\.posthog\.com https:\/\/app\.kanosena\.com;/);
     expect(headers).toMatch(/script-src 'self'[^;]*;/);
     expect(headers).not.toMatch(/openai/i);
+    // A page's own policy can only take away from that one.
+    const live = site();
+    const asking = pages(live).map((page) => readFileSync(join(live, page), 'utf8')).filter((html) => html.includes(SCRIPT));
+    expect(asking.filter((html) => /http-equiv="Content-Security-Policy"[^>]*connect-src/.test(html))).toEqual([]);
   });
 });

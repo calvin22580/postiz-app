@@ -21,6 +21,7 @@ The browser fetches PostHog's code from our own site, only after a yes, and talk
 
 - Kept: the page's address without ids or anything after `?` or `#`, how long it was open and how far down it was scrolled, the kind of element pressed, the site they came from, the browser, and once signed in our user and organisation ids.
 - Never: words on a page or button, page titles, what is typed, posts, names, emails, Facebook or Instagram data, advert click codes or a recording of the screen.
+- Never what people press inside a tool on a page that says their choices or words stay there, such as the sample week, the homepage's calendar and the free tools. Those parts carry PostHog's class `ph-no-capture`; the visit still counts. `ours/site/pages/visitors.tools.spec.ts` lists the pages and fails when a new one makes the promise without it.
 - Two steps that aren't pages of their own are recorded by name: `sign_up_code_sent` and `sign_up_completed`.
 
 A no stops it at once, in every open tab and on both sites, and removes what it stored in that browser. After signing out, nothing more is counted as that owner. What was already sent stays until its year is up, or until someone asks us to delete it (PostHog, **People**, find the user id, delete the person and their events). Do that for a deleted account as well if they ask.
