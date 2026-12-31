@@ -3159,6 +3159,45 @@ model OursInvitedAccount {
   @@map("ours_invited_account")
 }
 
+// OURS (2026-12-27): something the owner wants to post about one day
+// (ours/ideas, OURS_IDEAS). The id is made by the screen or the app that saves
+// it, so sending it again never saves it twice.
+model OursIdea {
+  id             String    @id @default(uuid())
+  organizationId String
+  text           String    @default("")
+  // pictures and videos of the media library, in the order chosen
+  mediaIds       String[]
+  // when a post was last made from it
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@map("ours_idea")
+}
+
+// OURS (2026-12-27): words the owner uses again and again, put into a post
+// with one click (ours/ideas, OURS_IDEAS). Signatures stay upstream's own.
+enum OursSavedWordsKind {
+  CAPTION
+  HASHTAGS
+}
+
+model OursSavedWords {
+  id             String             @id @default(uuid())
+  organizationId String
+  kind           OursSavedWordsKind
+  // empty: the screen shows the first words instead
+  name           String             @default("")
+  text           String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@map("ours_saved_words")
+}
+
 // OURS (2026-12-28): the click reference of the advert that brought a business
 // (ours/ad-results, ours/docs/visitors.md). Only for an owner who came from
 // one and said yes to it. Deleted after 30 days, when they change their mind,

@@ -18,7 +18,7 @@ import { Theme } from 'emoji-picker-react';
 import { getCookie } from 'react-use-cookie'; // OURS (2026-12-09): emoji picker follows the light/dark switch
 import { BoldText } from '@gitroom/frontend/components/new-launch/bold.text';
 import { UText } from '@gitroom/frontend/components/new-launch/u.text';
-import { SignatureBox } from '@gitroom/frontend/components/signature';
+import { SignatureBox } from '@gitroom/frontend/ours/ideas/saved.words.picker'; // OURS (2026-12-27): saved captions, hashtags and signatures behind one button (upstream's button while ideas are off)
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import {
   SelectedIntegrations,

@@ -140,6 +140,29 @@ export const useOursFirstMenu = (
       ),
       path: '/business-profile',
     },
+    // OURS (2026-12-27): ideas and saved words, while they are switched on
+    {
+      name: t('ours_ideas', 'Ideas'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M9 18h6M10 21h4M8.5 14.5A6 6 0 1 1 15.5 14.5c-.6.5-.9 1-1 1.5h-5c-.1-.5-.4-1-1-1.5Z"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/ideas',
+      hide: !features?.ideas,
+    },
     {
       name: t('ours_weekly_posts', 'Weekly posts'),
       icon: (

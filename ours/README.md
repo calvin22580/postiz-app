@@ -993,6 +993,56 @@ under `blog-post`, `blog-rewrite` and `blog-check`. API: `GET /ours/blog-posts`,
 | `OURS_BLOG_POSTS` | off | `true` turns blog posts on (card, API and plan line). |
 | `OURS_BLOG_CHECKER` | off | `true` runs the Blog Checker. Leave off until the long-post test set (`ours/eval/blog`) passes. |
 
+## Ideas and saved words (off by default)
+
+With `OURS_IDEAS=true`, every plan gets an Ideas screen (`/ideas`) and a "Saved
+words" button in the post editor. Code: `libraries/nestjs-libraries/src/ours/ideas/`,
+`apps/backend/src/ours/ideas.controller.ts`, `apps/frontend/src/ours/ideas/`.
+Tables: `ours_idea` and `ours_saved_words`, erased with the organisation.
+
+- **Ideas**: words, photos or both. "Make a post" opens the usual editor with
+  the idea in it. Once the post is saved there (scheduled, posted or a draft)
+  the idea moves to "Already made into posts" and can be used again. Nothing is
+  posted from the Ideas screen.
+- **Captions and hashtags**: kept with an optional name. Hashtags can be typed
+  any way; `readHashtags` in `idea.config.ts` tidies them, for the server and
+  the screen alike.
+- **In the editor**: the button takes the place of upstream's signature button
+  and lists captions, hashtags and signatures. One click adds the words, as
+  plain paragraphs, after a blank line at the end of the post. Signatures are
+  still upstream's own, with their own screen and "Auto Add", but go in as
+  plain words here too: upstream's button reads HTML typed in one. While ideas are
+  off, upstream's button shows, unchanged.
+
+Limits (`idea.config.ts`): 300 ideas, 200 saved words, 5,000 characters, 10
+photos or videos an idea, 60 characters a name. An idea keeps the ids of its
+photos, so one deleted from the media library drops out of the idea too.
+
+API, for the website and later the phone apps. The caller makes the id (a
+UUID), so a `PUT` whose answer was lost can be sent again and is saved once;
+the same `PUT` changes one that is there. `organizationId` is the one the
+list gave: if the session has moved to another business since, or the id is
+already used by another one, the answer is 409. While ideas are off the two lists answer `{ on: false }`
+and everything else 404.
+
+| Request | Body | Answer |
+|---|---|---|
+| `GET /ours/ideas` | | `{ on, organizationId, ideas: [{ id, text, media: [{ id, path, thumbnail, alt }], usedAt, createdAt }] }`, newest first |
+| `PUT /ours/ideas/:id` | `{ organizationId, text, mediaIds }` | `{ id }` |
+| `POST /ours/ideas/:id/used` | | `{ id }`: a post was made from it |
+| `DELETE /ours/ideas/:id` | | `{ id }` |
+| `GET /ours/saved-words` | | `{ on, organizationId, words: [{ id, kind, name, text }] }`, newest first; `kind` is `CAPTION` or `HASHTAGS` |
+| `PUT /ours/saved-words/:id` | `{ organizationId, kind, name, text }` | `{ id }` |
+| `DELETE /ours/saved-words/:id` | | `{ id }` |
+
+`GET /ours/plan/features` says `ideas: true` while they are on. Browser test:
+`ours/e2e/tests/ideas.spec.ts` (needs `OURS_IDEAS=true` as well as the usual
+browser-test settings).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_IDEAS` | off | `true` turns on the Ideas screen, its API and the Saved words button. Backend only. |
+
 ## Post graphics
 
 Every weekly post gets a graphic in the business's own colour and logo.

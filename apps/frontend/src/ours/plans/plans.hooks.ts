@@ -280,6 +280,8 @@ export interface PlanFeatures {
   weeklyPosts: boolean;
   // filling in the business profile from the owner's website
   websiteReads: boolean;
+  // the Ideas screen and saved words in the editor, on every plan
+  ideas: boolean;
   // OURS (2026-12-27): the last payment didn't go through, so new work waits
   paymentFailed?: boolean;
 }

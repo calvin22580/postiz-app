@@ -10,6 +10,7 @@ import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { CancelSubscriptionDto, ChangePlanDto, MovePlanDto, QuoteMoveDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
 import { autumnMode, autumnSandboxMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
+import { ideasOn } from '@gitroom/nestjs-libraries/ours/ideas/idea.config';
 
 const signedInOrgId = (org: Organization) => {
   if (!org?.id) throw new UnauthorizedException();
@@ -113,7 +114,7 @@ export class PlanController {
   @Get('/features')
   async getFeatures(@GetOrgFromRequest() org: Organization) {
     const organizationId = signedInOrgId(org);
-    return { organizationId, ...(await this._planService.features(organizationId)) };
+    return { organizationId, ideas: ideasOn(), ...(await this._planService.features(organizationId)) };
   }
 
   @Post('/autumn/trial')

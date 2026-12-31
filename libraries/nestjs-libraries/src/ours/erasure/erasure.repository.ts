@@ -162,6 +162,8 @@ export class ErasureRepository {
       | 'oursPhoto'
       | 'oursPhotoBatch'
       | 'oursTeamInvite'
+      | 'oursIdea'
+      | 'oursSavedWords'
       | 'oursAutumnCustomer'
       | 'oursUsageCounter'
       | 'oursAdClick'
@@ -695,6 +697,8 @@ export class ErasureRepository {
     await this._ours.model.oursPhoto.deleteMany({ where: org });
     await this._ours.model.oursPhotoBatch.deleteMany({ where: org });
     await this._ours.model.oursTeamInvite.deleteMany({ where: org });
+    await this._ours.model.oursIdea.deleteMany({ where: org });
+    await this._ours.model.oursSavedWords.deleteMany({ where: org });
     await this._ours.model.oursAdClick.deleteMany({ where: org });
     await this._ours.model.oursAdResult.deleteMany({ where: org });
     // the billing row stays; the country only with a payment's tax records
