@@ -1180,10 +1180,10 @@ function signUpLabel(rel) {
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
 }
 
-// An advert's page with its own /go address in public/_redirects uses that instead.
-function trialLink(rel) {
-  const go = `/${dirname(rel)}/go`;
-  return readFileSync(join(PUBLIC, '_redirects'), 'utf8').includes(`\n${go} `) ? go : `${TRIAL_URL}?from=${signUpLabel(rel)}`;
+// An advert's page with its own /go address in public/_redirects uses that instead, and /try for the free try.
+function ownLink(rel, name, url) {
+  const own = `/${dirname(rel)}/${name}`;
+  return readFileSync(join(PUBLIC, '_redirects'), 'utf8').includes(`\n${own} `) ? own : `${url}?from=${signUpLabel(rel)}`;
 }
 
 function write(rel, content) {
@@ -1193,8 +1193,8 @@ function write(rel, content) {
   // show on theirs, which promises no tracking: they ask and record nothing.
   const visitors = VISITORS && rel.endsWith('.html') && !REVIEWED.includes(`/${dirname(rel)}/`) && rel !== `${EMBED_PATH.slice(1)}.html`;
   writeFileSync(file, (visitors ? content.replace('</head>', () => `${VISITORS_SCRIPT}\n</head>`) : content)
-    .replaceAll(`"${TRIAL_URL}"`, () => `"${trialLink(rel)}"`)
-    .replaceAll(`"${TRY_URL}"`, () => `"${TRY_URL}?from=${signUpLabel(rel)}"`)
+    .replaceAll(`"${TRIAL_URL}"`, () => `"${ownLink(rel, 'go', TRIAL_URL)}"`)
+    .replaceAll(`"${TRY_URL}"`, () => `"${ownLink(rel, 'try', TRY_URL)}"`)
     .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
 }

@@ -73,6 +73,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   the first button on `/start/chatgpt-photos/` (`tryFirst`), with the trial under it. It
   shows nothing while `LIVE_PHOTOS` is off. The page takes a set number of people
   a day and a month, so never say it is always open.
+  Switching it on also changes tests that check it is off, or that ban "no card"
+  on every page (`sample-week.spec.ts`), so change those in the same pull request.
   Sign-ups through it keep the label of the page they started on; the posts they
   bring along (`ours_three_posts`) show who tried it first.
 - **Price and trial (second part).** The words assume the trial charges by
@@ -419,7 +421,8 @@ with the price and the card.
 The trial buttons on the ChatGPT page go through `/start/chatgpt/go`, a plain
 redirect in `public/_redirects` that carries the page's label, so visits to it can
 be counted without a script or a cookie. Give another advert's page the same line
-there and its buttons use it.
+there and its buttons use it. `/start/chatgpt-photos/try` does the same for the
+free try's button.
 
 The ChatGPT page opens on a box for one of the visitor's own posts
 (`public/start.js`). It takes one post at a time. Until the app takes a whole list

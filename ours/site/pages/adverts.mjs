@@ -222,9 +222,9 @@ const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tryLi
       ...(advert.peek && { under: storyPeek(esc, advertJobs) }),
       lede: advert.lede,
       ctas: tryFirst ? tryLink.replace('<a ', '<a class="btn" ') : `<a class="btn" href="${trialUrl}">${start}</a>`,
-      small: tryFirst ? 'Free for up to 3 photos, with no sign-up and no card.' : `${trialDays}-day free trial, then from ${price} a month unless you cancel. Card needed.`,
+      small: tryFirst ? 'See the posts it would write from up to 3 photos. Free, with no sign-up and no card.' : `${trialDays}-day free trial, then from ${price} a month unless you cancel. Card needed.`,
     }) + (tryFirst ? `
-      <p class="small">Or <a href="${trialUrl}">start a ${trialDays}-day trial for £0</a>, then from ${price} a month unless you cancel. Card needed.</p>` : '') + `
+      <p class="small">Or <a href="${trialUrl}">start a ${trialDays}-day free trial</a>, then from ${price} a month unless you cancel. Card needed.</p>` : '') + `
       <p class="small">After the trial your card is charged automatically. Cancel any time on the Plan and usage page.</p>`,
     ...(advert.lean === 'photos' ? { stage: storyStage(esc, advertJobs, '. 1 photo needs you.') } : { panel: listBox(esc) }),
     body: `<section id="how">

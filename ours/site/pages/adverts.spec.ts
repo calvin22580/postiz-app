@@ -227,7 +227,7 @@ describe('with photos on', () => {
     // start.css has one line for each trade
     const css = readFileSync(join(photos, 'start.css'), 'utf8');
     expect(css).toContain(`label:nth-of-type(${trades.length}) :checked) .for:nth-child(${trades.length})`);
-    for (const el of html.querySelectorAll('main a[href^="/"]:not([href$="/go"]), .hero img, main img')) {
+    for (const el of html.querySelectorAll('main a[href^="/"]:not([href$="/go"]):not([href$="/try"]), .hero img, main img')) {
       const file = (el.getAttribute('href') ?? el.getAttribute('src'))!.split('#')[0];
       expect(existsSync(join(photos, file.endsWith('/') ? file + 'index.html' : file)), file).toBe(true);
     }
@@ -351,10 +351,11 @@ describe('with photos on', () => {
     expect(readFileSync(join(photos, START_PATH, 'chatgpt-photos/index.html'), 'utf8')).not.toMatch(/three-posts|before I pay/);
     const html = new DOMParser().parseFromString(readFileSync(join(on, START_PATH, 'chatgpt-photos/index.html'), 'utf8'), 'text/html');
     // the advert's label goes along, so a trial that starts there still counts for it
-    expect([...html.querySelectorAll('.hero .ctas a')].map((link) => link.getAttribute('href'))).toEqual(['https://app.kanosena.com/three-posts?from=ad-chatgpt-b']);
+    expect([...html.querySelectorAll('.hero .ctas a')].map((link) => link.getAttribute('href'))).toEqual(['/start/chatgpt-photos/try']);
+    expect(redirects.find(([from]) => from === '/start/chatgpt-photos/try')).toEqual(['/start/chatgpt-photos/try', 'https://app.kanosena.com/three-posts?from=ad-chatgpt-b', '302']);
     expect([...html.querySelectorAll('.hero .small')].map(words)).toEqual([
-      'Free for up to 3 photos, with no sign-up and no card.',
-      `Or start a ${TRIAL_DAYS}-day trial for £0, then from £29 a month unless you cancel. Card needed.`,
+      'See the posts it would write from up to 3 photos. Free, with no sign-up and no card.',
+      `Or start a ${TRIAL_DAYS}-day free trial, then from £29 a month unless you cancel. Card needed.`,
       'After the trial your card is charged automatically. Cancel any time on the Plan and usage page.',
     ]);
     expect([...html.querySelectorAll('main a[href$="/go"]')]).toHaveLength(2);
