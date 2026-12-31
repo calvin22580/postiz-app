@@ -125,7 +125,7 @@ export interface UsageTicket {
   schedulerHold?: SchedulerHold;
   // OURS (2026-12-21): billed by Autumn, the work's save calls this in its
   // own transaction to record the usage for Autumn (the usage outbox)
-  track?: (tx: Prisma.TransactionClient) => Promise<void>;
+  track?: (tx: Prisma.TransactionClient, postId?: string) => Promise<void>;
   [reservation]?: {
     orgId: string;
     hold: AutumnHold;
@@ -335,6 +335,12 @@ export const limitMessage = (
     .join(' ');
 };
 
+// OURS (2026-12-27): the limit on posts in a free trial with Autumn. paidFrom:
+// when the paid plan starts, or null for a trial that has been cancelled.
+export const trialPostsMessage = ({ limit, paidFrom }: { limit: number; paidFrom: Date | null }) =>
+  `You’ve used all ${limit.toLocaleString(pricingDisplay().locale)} scheduled posts in your free trial.` +
+  (paidFrom ? ` You can schedule more from ${formatDay(paidFrom)}, when your paid plan starts.` : '');
+
 export const fairUseMessage = (
   plan: PlanDefinition,
   resetsOn: Date,
@@ -500,8 +506,9 @@ export class PlanService {
   // Takes one unit of a monthly allowance, or explains in plain words why
   // not. Call it right before the work; give the ticket back if the work
   // didn't happen.
-  async claim(orgId: string, metric: MeteredKey, now: Date = new Date()): Promise<UsageTicket> {
-    if (!autumnSandboxMode()) return this.claimUnit(orgId, metric, now);
+  // held: units already claimed for the same request and not saved yet.
+  async claim(orgId: string, metric: MeteredKey, now: Date = new Date(), held = 0): Promise<UsageTicket> {
+    if (!autumnSandboxMode()) return this.claimUnit(orgId, metric, now, held);
     if (this.changingSandbox) throw new HttpException('A test plan change is in progress. Try again shortly.', 409);
     // One local server owns the nominated workspace. Keep its plan fixed
     // from the first read until the last confirm or release has returned.
@@ -525,10 +532,10 @@ export class PlanService {
     return undefined;
   }
 
-  private async claimUnit(orgId: string, metric: MeteredKey, now: Date): Promise<UsageTicket> {
+  private async claimUnit(orgId: string, metric: MeteredKey, now: Date, held = 0): Promise<UsageTicket> {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
-    if (row.billedBy) return this.claimAutumn(orgId, row.billedBy, plan, metric, now);
+    if (row.billedBy) return this.claimAutumn(orgId, row.billedBy, plan, metric, now, held);
     const period = allowancePeriod(row, now);
     if (selected(orgId)) {
       if (metric !== 'postsScheduled' || row.autumn) throw new HttpException('Scheduling only.', PLAN_LIMIT_STATUS);
@@ -571,7 +578,9 @@ export class PlanService {
   // against the local copy, never against Autumn itself. The work's save
   // records the use (ticket.track) in its own transaction, and the outbox
   // sends it to Autumn. Nothing is held, so there is nothing to give back.
-  private claimAutumn(orgId: string, access: AutumnAccess, plan: PlanDefinition, metric: MeteredKey, now: Date): UsageTicket {
+  private async claimAutumn(
+    orgId: string, access: AutumnAccess, plan: PlanDefinition, metric: MeteredKey, now: Date, held: number
+  ): Promise<UsageTicket> {
     if (plan.limits[metric] === 0) {
       throw new HttpException(
         AI_METRICS.includes(metric) ? 'This plan covers scheduling your own posts only.' : limitMessage(plan, metric, now),
@@ -590,12 +599,25 @@ export class PlanService {
       );
     }
     const autumn = this._autumn!;
+    // OURS (2026-12-27): a trial's own limit is one people can reach, so it
+    // counts every use recorded for Autumn, sent or not. Looked at again as
+    // each post saves, so several requests at once can't each use the last place.
+    const trial = metric === 'postsScheduled' ? access.trialPosts : undefined;
+    const assertTrialRoom = async (waiting: number, tx?: Prisma.TransactionClient) => {
+      if (trial && (await autumn.usedSince(orgId, feature, trial.since, tx)) + waiting >= trial.limit) {
+        throw new HttpException(trialPostsMessage(trial), PLAN_LIMIT_STATUS);
+      }
+    };
+    await assertTrialRoom(held);
     return {
       metric,
       period: null,
-      track: (tx) => autumn.recordUsage(tx, {
-        organizationId: orgId, featureId: feature, value: 1, idempotencyKey: `${feature}:${randomUUID()}`,
-      }),
+      track: async (tx, postId) => {
+        await assertTrialRoom(0, tx);
+        await autumn.recordUsage(tx, {
+          organizationId: orgId, featureId: feature, value: 1, idempotencyKey: `${feature}:${randomUUID()}`, postId,
+        });
+      },
     };
   }
 
@@ -605,6 +627,15 @@ export class PlanService {
     const { row, plan } = await this.current(orgId, now);
     if (row.billedBy) {
       if (!hasFeature(metric)) return { used: 0, limit: 0, resetsOn: null };
+      // a free trial's own limit on posts is the one people reach
+      const trial = metric === 'postsScheduled' ? row.billedBy.trialPosts : undefined;
+      if (trial) {
+        return {
+          used: await this._autumn!.usedSince(orgId, features[metric], trial.since),
+          limit: trial.limit,
+          resetsOn: trial.paidFrom ? dayjs(trial.paidFrom).tz(captionTimezone()).format('YYYY-MM-DD') : null,
+        };
+      }
       const balance = row.billedBy.balances[features[metric]];
       return {
         used: balance ? Math.max(0, balance.granted - balance.remaining) : 0,
@@ -669,6 +700,25 @@ export class PlanService {
       this._logger.error(
         `Could not give back ${ticket.metric} for org=${orgId}: ${(e as Error).message}`
       );
+    }
+  }
+
+  // OURS (2026-12-27): "Undo all" took these posts off the calendar, so in a free
+  // trial with a limit on posts they no longer count. Call it once they are
+  // removed, with each channel's own post id. Only posts removed well before
+  // their time and never sent or tried, each once. Returns how many. Never
+  // throws: the undo is done. Only reads the plan, unlike current().
+  async giveBackUndone(orgId: string, postIds: string[], now: Date = new Date()): Promise<number> {
+    if (!postIds.length || !autumnMode() || !this._autumn) return 0;
+    try {
+      const copy = await this._autumn.find(orgId);
+      const trial = copy && autumnPlan(copy, now).row.billedBy.trialPosts;
+      return trial
+        ? await this._autumn.giveBackUndone(orgId, features.postsScheduled, postIds, { since: trial.since, endsAt: copy.trialEndsAt! }, now)
+        : 0;
+    } catch (e) {
+      this._logger.error(`Could not give back undone posts for org=${orgId}: ${(e as Error).message}`);
+      return 0;
     }
   }
 

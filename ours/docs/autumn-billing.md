@@ -298,7 +298,10 @@ Anyone who cancels within 14 days of their first payment gets all of it back
 the day of that payment (`paidFrom`: the day the trial ended, or the day it was
 paid if that payment first failed). Stripe takes the money up to about an hour after
 the trial, so the plan can read as paid before that payment fails. Then the day is moved to when it
-is paid, once, and the owner gets the notice of the 14 days again with the new dates (`firstPaidLate`), unless it is paid the same day, when the dates are the same. Until the end of the 14th day the plan screen
+is paid, once, and the owner gets the notice of the 14 days again with the new dates (`firstPaidLate`), unless it is paid the same day, when the dates are the same. That
+only happens while the plan is still in its first paid month or year, and less than 35 days after
+the trial ended. A first payment made later than that leaves the day as it was, so the button can go too early: if
+the owner asks within 14 days of paying, do the refund by hand. Until the end of the 14th day the plan screen
 offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
 `subscription.ts`). Pressing it:
 
@@ -578,8 +581,41 @@ row to the usage outbox in the post's own transaction, so a post that isn't
 saved isn't counted. Nothing is held beforehand, so there is nothing to give
 back. The check before saving reads the remaining posts from the copy,
 without the uses not yet sent; at a ceiling of 1,000,000 a month that is
-only a guard, not an allowance. Connected channels are counted from the
-workspace's own channels, not sent to Autumn.
+only a guard, not an allowance.
+
+**The limit in a free trial** (Calvin, 27/12/2026). A trial can schedule 30 posts
+for each channel its plan includes, for the whole trial: 150 on Standard, 300 on
+Team, 900 on Pro, 3,000 on Ultimate. The number is `TRIAL_POSTS_PER_CHANNEL`
+(`offers.ts`), saved on the workspace's row (`trialPostsPerChannel`) as the trial
+is started, so the trial keeps the limit its owner was shown and one from before
+the limit (null) has none. The app counts the `posts_scheduled` rows it has
+recorded for Autumn since the trial started, sent or not, because its copy of
+Autumn's own count can be a day old. It looks before the save and again inside
+it. Requests sent all at once can still go over, once, by about as many as the
+app saves at the same moment (18 over in a test of 80 at once, 27/12/2026), and
+the next one is refused. A lock would stop that, but could fail an ordinary save
+(`standard.write.ts`), and a few extra posts do no harm. It ends at the
+trial's end date, whatever Autumn last said, and stays on a cancelled trial until
+then. Autumn's own allowance is the plan's throughout, so nothing has to be
+lifted there when the paid plan starts. The words are in the agreement
+(`agreement.ts`), the terms (section 8) and on kanosena.com.
+
+A screen that takes a whole batch off the calendar ("Undo all") gives its posts
+back with `PlanService.giveBackUndone(orgId, postIds)`, called after they are
+removed, with the id of each channel's post. The method reads the posts itself:
+only one removed more than five minutes before its time, and that was never sent,
+started or failed, comes back, once. (If the app stopped halfway through sending
+a post and the owner later moved it, no record of the sending is left, and it
+could come back too.) It adds a `posts_scheduled` row of -1 to the usage outbox.
+Autumn is told as well, unless the trial has a day or less left or the use has
+been waiting to be sent for an hour. Then the row is saved as sent, and
+Autumn's own count stays that much too high. It does nothing outside a trial with the limit. Deleting one
+post on the calendar gives nothing back by itself; "Undo all" on the pasted list
+or the photo posts it came from still does, later. Both send every post of the
+batch each time, also those already off the calendar, so pressing it again makes
+up for a try that failed. For photo posts the sweep does so too, for 15 minutes.
+
+Connected channels are counted from the workspace’s own channels, not sent to Autumn.
 
 Paid AI (image, video, writing and assistant credits, checked with Autumn's
 locks) comes with the first AI feature that is sold; Standard has none.
@@ -592,7 +628,8 @@ ticket's `track`), with a key of its own: a scheduled post's row gets a new
 random key, made once when the row is written. The sweep sends each row to
 Autumn's `balances.track` with that key as the idempotency key, so a retry
 never counts twice, and marks it sent.
-Counts only, never content.
+Counts only, never content. An "Undo all" in a free trial adds rows of -1 after
+the posts are removed, with the key `undo:<the use's row id>`.
 
 Autumn remembers an idempotency key for 24 hours, so a row still unsent after
 23 hours is no longer retried: it could count twice. The sweep logs how many

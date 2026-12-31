@@ -52,6 +52,7 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date(), 
     const trial = plan.status !== 'past_due' && inTrialPeriod(plan);
     const { key, full } = planAgreement({
       starts: plan.startedAt ?? now, firstPayment: plan.trialEndsAt, currency: (plan.currency || 'gbp').toUpperCase(), emailed: true, offer,
+      trialPosts: before.trialPostsPerChannel,
     });
     const end = plan.periodEnd ?? plan.trialEndsAt;
     return {

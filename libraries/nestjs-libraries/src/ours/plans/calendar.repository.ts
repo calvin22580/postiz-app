@@ -124,7 +124,7 @@ export class CalendarRepository {
     orgId: string, before: SavedPost | undefined, write: (tx: Prisma.TransactionClient) => Promise<T>,
     member?: CalendarMember, edit?: CalendarEdit, reserved?: StandardReservation, hold?: SchedulerHold,
     // OURS (2026-12-21): records the post's usage for Autumn with the post
-    track?: (tx: Prisma.TransactionClient) => Promise<void>,
+    track?: (tx: Prisma.TransactionClient, postId?: string) => Promise<void>,
     // A dragged card sent the post as it showed it (calendar.version.ts).
     card = false
   ) {
@@ -184,7 +184,7 @@ export class CalendarRepository {
       const result = proof ? await save(tx, orgId, proof, hold, write) : await write(tx);
       if ((edit?.attempt || ((hold || track) && (edit || !before))) && !savedRootId(result)) throw conflict();
       // OURS (2026-12-21): counted only with a post that was saved
-      if (track) await track(tx);
+      if (track) await track(tx, savedRootId(result) ?? before?.id);
       if (member) await lockCalendarAccess(tx, orgId, member);
       if (proof && Date.now() >= proof.through) throw conflict();
       if (billing) requirePayment(billing, reserved);

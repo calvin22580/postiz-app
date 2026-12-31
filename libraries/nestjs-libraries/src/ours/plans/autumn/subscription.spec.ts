@@ -16,7 +16,7 @@ const calls = () => request.mock.calls.map(([url, options]) => ({
 }));
 const now = Date.UTC(2026, 11, 20, 12);
 const today = '20/12/2026';
-const withTrial = '20/12/2026 27/12/2026';
+const withTrial = '20/12/2026 27/12/2026 30';
 const day = 86_400_000;
 const org = 'org-1';
 
@@ -55,7 +55,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     claimTrial: vi.fn().mockResolvedValue(true),
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
-    saveCountry: vi.fn().mockResolvedValue(undefined),
+    saveCountry: vi.fn().mockResolvedValue(undefined), saveTrialPosts: vi.fn().mockResolvedValue(undefined), usedSince: vi.fn().mockResolvedValue(12),
     inOtherBusiness: vi.fn().mockResolvedValue(false),
     refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
   };
@@ -284,6 +284,36 @@ describe('AutumnSubscription changes', () => {
     expect(calls()[1].body.customize.free_trial).toEqual({
       duration_length: 7, duration_type: 'day', card_required: true, on_end: 'bill',
     });
+    // kept before Stripe's page can start it
+    expect(repository.saveTrialPosts).toHaveBeenCalledWith(org, 30);
+    expect(repository.saveTrialPosts.mock.invocationCallOrder[0]).toBeLessThan(request.mock.invocationCallOrder[1]);
+  });
+
+  // OURS (2026-12-27)
+  it('starts no trial from a page opened before the limit on posts was shown on it', async () => {
+    const { subscription, repository } = service();
+    request.mockImplementation(async () => reply(customer()));
+    await expect(subscription.start(org, true, null, true, 'GB', '20/12/2026 27/12/2026')).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining('What you can start has changed'),
+    });
+    expect(repository.saveTrialPosts).not.toHaveBeenCalled();
+    expect(calls().map((c) => c.method)).not.toContain('billing.attach');
+  });
+
+  it('says how much of a running trial’s limit on posts is used, also while Autumn is away', async () => {
+    const running = { state: 'ready', planId: 'standard', status: 'trialing', planStartedAt: new Date(now),
+      trialEndsAt: new Date(now + 7 * day), periodEnd: new Date(now + 7 * day), trialPostsPerChannel: 30 };
+    const { subscription, repository } = service(running);
+    request.mockImplementation(async () => reply(customer([standard()])));
+    expect((await subscription.overview(org, false)).trialPosts).toEqual({ used: 12, limit: 150 });
+    expect(repository.usedSince).toHaveBeenCalledWith(org, 'posts_scheduled', new Date(now));
+    request.mockRejectedValue(new Error('away'));
+    expect(await subscription.overview(org, false)).toMatchObject({ current: false, trialPosts: { used: 12, limit: 150 } });
+    // one from before the limit, and a paid plan
+    request.mockImplementation(async () => reply(customer([standard()])));
+    for (const over of [{ trialPostsPerChannel: null }, { status: 'active', trialEndsAt: null }]) {
+      expect(await service({ ...running, ...over }).subscription.overview(org, false)).toMatchObject({ current: true, trialPosts: null });
+    }
   });
 
   it('never charges someone shown the free trial, nor starts a trial for someone shown a payment', async () => {
@@ -712,10 +742,10 @@ describe('AutumnSubscription changes', () => {
       ? { customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' } : customer()));
     vi.setSystemTime(Date.UTC(2027, 2, 21, 12));
     const shown = (await subscription.overview(org, true)).agreement!.dates;
-    expect(shown).toBe('21/03/2027 28/03/2027');
+    expect(shown).toBe('21/03/2027 28/03/2027 30');
     vi.setSystemTime(Date.UTC(2027, 2, 21, 23, 30));
     await expect(subscription.start(org, true, null, true, 'GB', shown)).rejects.toMatchObject({ status: 409 });
-    expect((await subscription.start(org, true, null, true, 'GB', '21/03/2027 29/03/2027')).redirect).toBe('https://checkout.stripe.com/c/1');
+    expect((await subscription.start(org, true, null, true, 'GB', '21/03/2027 29/03/2027 30')).redirect).toBe('https://checkout.stripe.com/c/1');
   });
 
   // OURS (2026-12-23)
@@ -757,8 +787,11 @@ describe('AutumnSubscription changes', () => {
     const trial = await subscription.overview(org, true);
     expect(trial).toMatchObject({ status: 'none', trialOffer: 7 });
     expect(trial.agreement?.key.join(' ')).toContain('your first payment of £29 is taken on 27/12/2026');
+    expect(trial.agreement?.key).toContain(
+      'Your free trial includes up to 150 scheduled posts. A post to three channels counts as three. This limit ends when your paid plan starts.');
     request.mockImplementation(async () => reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: org }] })));
     expect((await subscription.overview(org, true)).agreement?.key.join(' ')).toContain('is taken today (20/12/2026)');
+    expect((await subscription.overview(org, true)).agreement?.key.join(' ')).not.toContain('scheduled posts');
     // nothing to agree to: a team member, sales closed, or a plan already running
     expect(await subscription.overview(org, false)).toMatchObject({ current: true, agreement: null });
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');

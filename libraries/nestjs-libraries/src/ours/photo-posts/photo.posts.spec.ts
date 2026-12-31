@@ -343,6 +343,7 @@ const world = async () => {
     onSave: null as null | (() => Promise<unknown>),
     onCopy: null as null | (() => Promise<unknown>),
     removed: [] as string[],
+    givenBack: [] as string[][],
     // what an owner does by hand in the calendar
     byHand: (channelId: string, content: string) =>
       calendar.set('by-hand', {
@@ -441,7 +442,7 @@ const world = async () => {
     { getIntegrationsList: async () => w.channels } as never,
     { getProfile: async () => ({ profile: w.profile ? { fields: w.profile } : null }) } as never,
     { brief: async (): Promise<null> => null } as never,
-    { assertActive: async (): Promise<void> => undefined } as never,
+    { assertActive: async (): Promise<void> => undefined, giveBackUndone: async (_: string, ids: string[]) => w.givenBack.push(ids) } as never,
     { logCall: async (org: string, feature: string) => void w.logged.push(`${org} ${feature}`) } as never,
     // each photo is a file of its own
     { read: async (path: string) => w.files.get(path) || Buffer.concat([jpeg, Buffer.from(path)]), remove: async (_: string, path: string) => void w.removed.push(path) } as never,
@@ -748,8 +749,14 @@ describe('from photos to scheduled posts', () => {
     const undone = await t.service.undo('org-a', batch.id);
     expect(undone).toMatchObject({ state: 'undone', gone: 1, first: null });
     expect([...t.calendar.values()].map((p) => !!p.deletedAt)).toEqual([false, true, true, true]);
-    // and again changes nothing
+    // the plan sees for itself which of them no longer count towards a free trial's limit
+    const ids = [...t.calendar.values()].map((p) => p.id);
+    expect(t.w.givenBack).toEqual([ids]);
+    // and again changes nothing, though the plan is asked about the same posts,
+    // here and by the sweep, in case it couldn't note them before
     expect(await t.service.undo('org-a', batch.id)).toMatchObject({ state: 'undone', gone: 1 });
+    await t.service.sweep();
+    expect(t.w.givenBack).toEqual([ids, ids, ids]);
     expect(t.postsService.deletePost).toHaveBeenCalledTimes(3);
   });
 

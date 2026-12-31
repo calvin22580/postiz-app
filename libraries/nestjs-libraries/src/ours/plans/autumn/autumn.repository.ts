@@ -227,6 +227,14 @@ const missedReminder = (plan: AutumnPlanState, row: PlanRow, readAt: Date) => {
   return !!payment && payment <= readAt && ['active', 'canceling'].includes(plan.status) && !inTrialPeriod(plan) &&
     !!plan.periodEnd && plan.periodEnd > payment;
 };
+// OURS (2026-12-27): undoing scheduled posts in a free trial (giveBackUndone).
+// A post this close to its time may already be on its way out.
+const UNDO_MARGIN = 5 * 60_000;
+// Autumn is only told while every try to send the row (USAGE_WINDOW) falls before
+// the trial ends, so a paid month never has a trial's use taken away.
+const TELL_BEFORE_END = 24 * 60 * 60_000;
+// A use still unsent after this may never reach Autumn
+const TELL_WAITING = 60 * 60_000;
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 // OURS (2026-12-21): the longest a plan change on the plan screen can hold
@@ -235,11 +243,11 @@ const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownReque
 export const CHANGE_FENCE = 2 * 60_000;
 
 // OURS (2026-12-22): a plan as notices.ts compares it, before and after a save
-// paidFrom, refundAskedAt, carriedTrialEndsAt, paidPlanId, earlyReminderFor: only what the row said before
+// paidFrom, refundAskedAt, carriedTrialEndsAt, paidPlanId, earlyReminderFor, trialPostsPerChannel: only what the row said before
 // OURS (2026-12-24): planId: which of our plans, nextPlanId: a move that is booked
 export type PlanMoment = Pick<AutumnPlanState, 'status' | 'ending' | 'startedAt' | 'movedAt' | 'trialEndsAt' | 'periodEnd'> &
   { planId?: string | null; nextPlanId?: string | null; nextStartsAt?: Date | null; paidFrom?: Date | null; refundAskedAt?: Date | null; carriedTrialEndsAt?: Date | null;
-    paidPlanId?: string | null; earlyReminderFor?: Date | null };
+    paidPlanId?: string | null; earlyReminderFor?: Date | null; trialPostsPerChannel?: number | null };
 
 // OURS (2026-12-23): a plan the owner hasn't been told about. Told by when it
 // started, because Autumn can briefly list no plan and then the same one again.
@@ -292,7 +300,7 @@ export class AutumnRepository {
 
   constructor(
     private customers: PrismaRepository<'oursAutumnCustomer'>,
-    private outbox: PrismaRepository<'oursUsageOutbox'>,
+    private outbox: PrismaRepository<'oursUsageOutbox' | 'post' | 'oursPostSend'>,
     private organisations: PrismaRepository<'organization'>,
     private reviews: PrismaRepository<'oursBillingReview'>,
     // OURS (2026-12-21): plans from before the move, read for the import
@@ -530,6 +538,12 @@ export class AutumnRepository {
     await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { country } });
   }
 
+  // OURS (2026-12-27): the limit on posts the owner was shown when they started
+  // their free trial (offers.ts)
+  async saveTrialPosts(organizationId: string, trialPostsPerChannel: number) {
+    await this.customers.model.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { trialPostsPerChannel } });
+  }
+
   // Marks this workspace as the one that has the free trial for this sign-up
   // address. False when another workspace already has it.
   async claimTrial(organizationId: string, fingerprint: string) {
@@ -606,7 +620,7 @@ export class AutumnRepository {
         status: row.status, ending: savedEnding(row), startedAt: row.planStartedAt, trialEndsAt: row.trialEndsAt, periodEnd: row.periodEnd,
         paidFrom: row.paidFrom, refundAskedAt: row.refundAskedAt, carriedTrialEndsAt: row.carriedTrialEndsAt,
         planId: row.planId, movedAt: row.movedAt, nextPlanId: row.nextPlanId, nextStartsAt: row.nextStartsAt,
-        paidPlanId: row.paidPlanId, earlyReminderFor: row.earlyReminderFor,
+        paidPlanId: row.paidPlanId, earlyReminderFor: row.earlyReminderFor, trialPostsPerChannel: row.trialPostsPerChannel,
       } as PlanMoment;
       const moved = before.status !== plan.status || before.ending !== plan.ending || (before.status !== 'none' && inTrialPeriod(before) && !inTrialPeriod(plan)) ||
         isNewPlan(before, plan) || movedPlan(before, plan) || (plan.nextPlanId ?? null) !== (before.nextPlanId ?? null) ||
@@ -751,9 +765,58 @@ export class AutumnRepository {
 
   // Usage is written with the work it counts, in the same transaction.
   async recordUsage(tx: Prisma.TransactionClient, usage: {
-    organizationId: string; featureId: string; value: number; idempotencyKey: string;
+    organizationId: string; featureId: string; value: number; idempotencyKey: string; postId?: string;
   }) {
     await tx.oursUsageOutbox.create({ data: usage, select: { id: true } });
+  }
+
+  // OURS (2026-12-27): everything recorded for Autumn since then, sent or not.
+  // Our copy of Autumn's own count is only as new as the last time it was read.
+  async usedSince(organizationId: string, featureId: string, since: Date | null, tx?: Prisma.TransactionClient) {
+    const { _sum } = await (tx ?? this.outbox.model).oursUsageOutbox.aggregate({
+      where: { organizationId, featureId, ...(since && { createdAt: { gte: since } }) }, _sum: { value: true },
+    });
+    return _sum.value ?? 0;
+  }
+
+  // OURS (2026-12-27): gives back the place of each of these posts that was
+  // removed well before its time. Read from the posts themselves, so a wrong id
+  // gives nothing back. Nor does one that was ever sent, started or failed: a
+  // failed post may be on the platform, and scheduling it again was free.
+  // trial: when it started and ends. A use taken away is one more row, with a key
+  // of the use's own, so it is taken away once.
+  async giveBackUndone(organizationId: string, featureId: string, postIds: string[], trial: { since: Date | null; endsAt: Date }, now = new Date()) {
+    const removed = await this.outbox.model.post.findMany({
+      where: {
+        id: { in: postIds }, organizationId, parentPostId: null, state: 'QUEUE', deletedAt: { not: null },
+        publishedAt: null, releaseId: null, error: null, errors: { none: {} },
+      },
+      select: { id: true, publishDate: true, deletedAt: true },
+    });
+    const early = removed.filter((post) => +post.publishDate - +post.deletedAt! > UNDO_MARGIN).map((post) => post.id);
+    if (!early.length) return 0;
+    const sends = await this.outbox.model.oursPostSend.findMany({ where: { organizationId, rootId: { in: early } }, select: { rootId: true } });
+    const started = new Set(sends.map((send) => send.rootId));
+    const uses = await this.outbox.model.oursUsageOutbox.findMany({
+      where: {
+        organizationId, featureId, value: 1, postId: { in: early.filter((id) => !started.has(id)) },
+        ...(trial.since && { createdAt: { gte: trial.since } }),
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, postId: true, sentAt: true, createdAt: true },
+    });
+    // the last one, for a post that has used more than one
+    const last = new Map(uses.map((use) => [use.postId, use]));
+    // When Autumn isn't told, its own count stays high; the trial's limit
+    // doesn't read it.
+    const tell = (use: { sentAt: Date | null; createdAt: Date }) =>
+      +trial.endsAt - +now > TELL_BEFORE_END && (!!use.sentAt || +now - +use.createdAt < TELL_WAITING);
+    const { count } = await this.outbox.model.oursUsageOutbox.createMany({
+      data: [...last.values()].map((use) => ({
+        organizationId, featureId, value: -1, idempotencyKey: `undo:${use.id}`, postId: use.postId, sentAt: tell(use) ? null : now,
+      })),
+      skipDuplicates: true,
+    });
+    return count;
   }
 
   private dueWhere(now: Date): Prisma.OursUsageOutboxWhereInput {

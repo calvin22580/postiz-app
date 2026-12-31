@@ -34,6 +34,13 @@ export const isOurPlan = (id: string | null | undefined) => !!findOffer(id);
 // for words about a plan that is there: one not saved yet reads as Standard
 export const offerOf = (id: string | null | undefined) => findOffer(id) ?? STANDARD_OFFER;
 
+// OURS (2026-12-27): how many posts a free trial can schedule, for each channel
+// its plan includes (Calvin, 27/12/2026): a post a day for a month. Kept with the
+// trial when it starts, so a change here never reaches one already running, and
+// one from before the limit has none.
+export const TRIAL_POSTS_PER_CHANNEL = 30;
+export const trialPostLimit = ({ limits }: PlanDefinition, perChannel: number) => limits.channels * perChannel;
+
 export const biggerPlansOnSale = (env: NodeJS.ProcessEnv = process.env) => env.OURS_BIGGER_PLANS === 'true';
 export const offersOnSale = (env: NodeJS.ProcessEnv = process.env) => (biggerPlansOnSale(env) ? OFFERS : [STANDARD_OFFER]);
 

@@ -146,6 +146,9 @@ export interface AutumnPlan {
   trialOffer: number | null;
   // false: a trial from before the move, which ends without charging
   trialCharges: boolean;
+  // OURS (2026-12-27): posts scheduled in the running trial and how many it can
+  // have, or null for no limit
+  trialPosts: { used: number; limit: number } | null;
   // what must be read before starting, in the server's words (the email that
   // follows says the same), or null when this person can't start now
   agreement: { dates: string; key: string[]; full: { heading: string; lines: string[] }[] } | null;
@@ -203,6 +206,7 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
     data.interval ??= 'month';
     data.next ??= null;
     data.planName ??= null;
+    data.trialPosts ??= null;
     data.over ??= !!data.refundBy;
     data.endsNow ??= false;
     if (data.refundMinor === undefined) data.refundMinor = data.price?.minor;

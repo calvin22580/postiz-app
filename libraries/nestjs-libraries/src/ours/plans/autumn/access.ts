@@ -5,7 +5,7 @@ import type { OursAutumnCustomer } from '@prisma/client';
 import type { PlanDefinition } from '../plans.config';
 import { trialOnlyMode } from '../plans.config';
 import { refundEnds } from './agreement';
-import { findOffer, offerOf } from './offers';
+import { findOffer, offerOf, trialPostLimit } from './offers';
 import type { AutumnPlanState } from './customers';
 import { features } from './validation';
 
@@ -28,6 +28,10 @@ export type AutumnAccess = {
   movingTo?: { name: string; channels: number; on: Date | null };
   // the bigger one they have asked to move to, which they don't have yet
   movingUp?: { name: string; channels: number; on: Date | null };
+  // OURS (2026-12-27): how many posts the running trial can schedule, counted
+  // since it started. paidFrom: when the paid plan starts and the limit goes,
+  // or null when the trial has been cancelled.
+  trialPosts?: { limit: number; since: Date | null; paidFrom: Date | null };
 };
 
 const PENDING_FOR = 14 * 24 * 60 * 60 * 1000;
@@ -87,7 +91,13 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const move = next && { name: next.name, channels: next.limits.channels, on: copy.nextStartsAt };
   const movingTo = move && move.channels < channels && move;
   const movingUp = move && move.channels > channels && move;
-  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding, owed: owesRefund(copy) }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }) };
+  const inTrial = status === 'pending' || status === 'trialing' ||
+    (status === 'canceling' && !!copy.trialEndsAt && +copy.trialEndsAt > +now);
+  // By the trial's own end, not Autumn's next answer: no one paying is held to it.
+  const trialPosts = !ended && inTrial && copy.trialPostsPerChannel && copy.trialEndsAt && +copy.trialEndsAt > +now
+    ? { limit: trialPostLimit(sold, copy.trialPostsPerChannel), since: copy.planStartedAt, paidFrom: savedEnding(copy) ? null : copy.trialEndsAt }
+    : undefined;
+  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding, owed: owesRefund(copy) }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }), ...(trialPosts && { trialPosts }) };
   const plan: PlanDefinition = {
     ...sold,
     limits: {
@@ -96,8 +106,6 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
       postsScheduled: autumnGranted(balances, features.postsScheduled, sold.limits.postsScheduled),
     },
   };
-  const inTrial = status === 'pending' || status === 'trialing' ||
-    (status === 'canceling' && !!copy.trialEndsAt && +copy.trialEndsAt > +now);
   return {
     row: {
       plan: plan.key, hostedScope: null as string | null, startedAt: copy.createdAt, trialEndsAt: copy.trialEndsAt,

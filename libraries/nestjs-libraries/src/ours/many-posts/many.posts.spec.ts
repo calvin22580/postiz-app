@@ -41,6 +41,7 @@ const setUp = (over: { times?: Record<string, number[]>; used?: string[]; words?
   const storage = { read: vi.fn(async () => Buffer.alloc(10)), store: vi.fn(async (_: Buffer) => 'https://files.test/smaller.jpg') };
   const plans = {
     assertActive: vi.fn(async () => undefined),
+    giveBackUndone: vi.fn(async () => 0),
     allowance: vi.fn(async () => ({ used: 30, limit: 100, resetsOn: null as string | null })),
   };
   const service = new ManyPostsService(repository as never, integrations as never, posts as never, media as never, plans as never, storage as never);
@@ -247,7 +248,7 @@ describe('linked pictures', () => {
 
 describe('undo', () => {
   it('takes back what hasn’t gone out, and says what has and what is still there', async () => {
-    const { service, repository, posts } = setUp();
+    const { service, repository, posts, plans } = setUp();
     const rows = [
       { id: 'a', group: 'ga', state: 'QUEUE', deletedAt: null },
       { id: 'b', group: 'gb', state: 'PUBLISHED', deletedAt: null },
@@ -274,6 +275,9 @@ describe('undo', () => {
     expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'ge'], ['org', 'gf'], ['org', 'gh'], ['org', 'gi']]);
     expect(repository.root).toHaveBeenCalledWith('org', 'not-ours');
     expect(repository.keepSent).toHaveBeenCalledWith('org', 'i', 'gi');
+    // the plan sees for itself which of them came off, once they have
+    expect(plans.giveBackUndone.mock.calls).toEqual([['org', ids]]);
+    expect(plans.giveBackUndone.mock.invocationCallOrder[0]).toBeGreaterThan(Math.max(...posts.deletePost.mock.invocationCallOrder));
   });
 
   it('puts back what went out, and no comment that nothing would send', async () => {

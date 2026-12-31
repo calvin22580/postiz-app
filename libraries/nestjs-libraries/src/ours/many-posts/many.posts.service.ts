@@ -393,6 +393,9 @@ export class ManyPostsService {
         }
       }
     }
+    // in a free trial with a limit on posts, those taken off no longer count. Also
+    // those already off: the try before may not have got this far
+    await this._planService.giveBackUndone(orgId, ids);
     return { organizationId: orgId, gone, left };
   }
 }

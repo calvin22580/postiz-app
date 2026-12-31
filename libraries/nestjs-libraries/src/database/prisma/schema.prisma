@@ -2949,6 +2949,9 @@ model OursAutumnCustomer {
   // address (trialFingerprint in customers.ts) gets one trial, even when two
   // workspaces are swept at once
   trialFingerprint String? @unique
+  // how many posts that trial can schedule for each channel its plan includes
+  // (TRIAL_POSTS_PER_CHANNEL), saved as it starts. Null: started before the limit
+  trialPostsPerChannel Int?
   // lowercase ISO 4217, once Autumn knows it
   currency       String?
   // where the owner said they are when they last started Standard (ISO 3166-1
@@ -3011,6 +3014,8 @@ model OursUsageOutbox {
   value          Int
   // unique per piece of work, so a retry can never count twice
   idempotencyKey String    @unique
+  // the post a use was for, so undoing it in a free trial can give it back
+  postId         String?
   sentAt         DateTime?
   attempts       Int       @default(0)
   nextAttemptAt  DateTime  @default(now())

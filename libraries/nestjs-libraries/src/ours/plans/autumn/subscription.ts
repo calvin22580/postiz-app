@@ -13,9 +13,10 @@ import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
 import { closedCountries, COUNTRIES } from './countries';
 import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, planDate, REFUND_DAYS, refundEnds } from './agreement';
-import { biggerPlansOnSale, findOffer, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER, startsYear } from './offers';
-import { carriedTrialOver, owesRefund, savedEnding, settledPlan } from './access';
+import { biggerPlansOnSale, findOffer, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER, startsYear, TRIAL_POSTS_PER_CHANNEL } from './offers';
+import { autumnPlan, carriedTrialOver, owesRefund, savedEnding, settledPlan } from './access';
 import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint, unpaidStart, yearStart } from './customers';
+import { features } from './validation';
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
@@ -53,6 +54,9 @@ export type AutumnPlanView = {
   trialOffer: number | null;
   // false for a trial from before the move, which ends without charging
   trialCharges: boolean;
+  // OURS (2026-12-27): posts scheduled in the running trial, and how many it
+  // can have; null when there's no trial or it has no limit
+  trialPosts: { used: number; limit: number } | null;
   // what must be read before starting (agreement.ts), when this person can start
   agreement: PlanAgreement | null;
   // the country they chose before, or where they seem to be; only a suggestion
@@ -283,7 +287,11 @@ export class AutumnSubscription {
         const method = savedMethod(customer);
         if (plan.status === 'none') {
           const now = new Date();
-          if (dates !== agreedDates(now, trial ? trialEnds(now) : null)) throw refused(DATES_CHANGED);
+          const ends = trial ? trialEnds(now) : null;
+          if (dates !== agreedDates(now, ends, TRIAL_POSTS_PER_CHANNEL)) {
+            // the same days, but not the limit on posts a trial has now
+            throw refused(dates === agreedDates(now, ends) ? OFFER_CHANGED : DATES_CHANGED);
+          }
           if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
           // several saved and none the default: the screen named none, and
           // Autumn might charge one of them
@@ -299,6 +307,7 @@ export class AutumnSubscription {
             throw refused(OFFER_CHANGED);
           }
           await this.repository.saveCountry(organizationId, country);
+          if (trial) await this.repository.saveTrialPosts(organizationId, TRIAL_POSTS_PER_CHANNEL);
           // OURS (2026-12-24): our copy still has the plan that ended. Left there,
           // this one would be taken for a move from it, with its 14 days gone, or
           // as given up with it. So it has to be saved as ended, not only read as that.
@@ -694,13 +703,14 @@ export class AutumnSubscription {
     view.trialCharges = !row?.carriedTrialEndsAt;
     // read again: keep() has just saved a first payment
     Object.assign(view, await this.refundDays(organizationId, canManage));
+    view.trialPosts = await this.trialPosts(organizationId);
     // what was just voided isn't due any more
     if (canManage && view.over && plan.status === 'past_due') customer = await autumn.billingCustomer(organizationId).catch(() => customer);
     view.country = canManage ? row?.country ?? null : null;
     if (plan.status === 'none' && canManage && view.salesOpen) {
       const agreement = (offer?: Offer) => planAgreement({
         starts: readAt, currency: view.price.currency, offer,
-        firstPayment: view.trialOffer === null ? null : trialEnds(readAt),
+        firstPayment: view.trialOffer === null ? null : trialEnds(readAt), trialPosts: TRIAL_POSTS_PER_CHANNEL,
       });
       view.agreement = agreement();
       view.offers = view.offers.map((o) => ({ ...o, agreement: agreement(offerOf(o.id)) }));
@@ -749,8 +759,18 @@ export class AutumnSubscription {
     return {
       ...this.view(organizationId, canManage, plan.status, plan), current: false,
       trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt, country: canManage ? row.country : null,
-      ...(await this.refundDays(organizationId, canManage)),
+      ...(await this.refundDays(organizationId, canManage)), trialPosts: await this.trialPosts(organizationId),
     };
+  }
+
+  // How much of the running trial's limit on posts is used, from the saved row,
+  // or null (access.ts).
+  private async trialPosts(organizationId: string): Promise<AutumnPlanView['trialPosts']> {
+    const row = await this.repository.find(organizationId);
+    const trial = row && autumnPlan(row, new Date()).row.billedBy.trialPosts;
+    return trial
+      ? { used: await this.repository.usedSince(organizationId, features.postsScheduled, trial.since), limit: trial.limit }
+      : null;
   }
 
   // The two dates about a full refund, and how much it is, from the saved row. Not offered on a
@@ -798,6 +818,7 @@ export class AutumnSubscription {
       trialElsewhere: false,
       trialOffer: null,
       trialCharges: true,
+      trialPosts: null,
       agreement: null,
       country: null,
       closedCountries: closedCountries(),

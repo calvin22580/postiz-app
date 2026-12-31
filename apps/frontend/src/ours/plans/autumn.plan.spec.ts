@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   organizationId: 'a', mode: 'autumn', canManage: true, testPayments: true, status: 'trialing', current: true,
   ending: overrides.status === 'canceling', salesOpen: true, paysWith: null,
-  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true,
+  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true, trialPosts: null,
   agreement: {
     dates: '20/12/2026',
     key: ['Your first payment of £29 is taken on 03/01/2027.'],
@@ -238,6 +238,18 @@ describe('Autumn plan screen', () => {
     expect(confirm.mock.calls[0].join(' ')).toContain('you won’t be charged.');
     expect(confirm.mock.calls[0][0]).toMatch(QUEUED);
     expect(screen.getByTestId('plan-resume')).toBeTruthy();
+  });
+
+  // OURS (2026-12-27)
+  it('shows how many posts the trial has left, only when it has a limit', async () => {
+    request.mockResolvedValueOnce(reply(plan({ trialPosts: { used: 12, limit: 3000 } })));
+    const shown = mount();
+    expect(text(await screen.findByTestId('plan-trial-posts'))).toBe('You’ve scheduled 12 of the 3,000 posts in your free trial.');
+    shown.unmount();
+    request.mockResolvedValueOnce(reply(plan()));
+    mount();
+    await screen.findByTestId('plan-trial');
+    expect(screen.queryByTestId('plan-trial-posts')).toBeNull();
   });
 
   it('promises no charge for a trial from before the move, and offers nothing that would', async () => {
@@ -831,7 +843,7 @@ describe('Autumn plan screen', () => {
   });
 
   it('still reads a plan from a server that isn’t on this version yet', async () => {
-    const { offers: _o, interval: _i, next: _n, planName: _p, refundMinor: _r, ...older } = plan({ ...paying, refundUntil: '2027-01-17' });
+    const { offers: _o, interval: _i, next: _n, planName: _p, refundMinor: _r, trialPosts: _t, ...older } = plan({ ...paying, refundUntil: '2027-01-17' });
     request.mockResolvedValueOnce(reply(older));
     confirm.mockResolvedValueOnce(false);
     mount();
