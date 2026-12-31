@@ -86,9 +86,9 @@ const lastModified = (path) => ({
   ...Object.fromEntries([...comparisons, ...buyerGuides].map(c => [c.path, '2026-12-30'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-30',
-  [PRIVACY_PATH]: '2026-12-31',
-  [TERMS_PATH]: '2026-12-31',
-  [DELETION_PATH]: '2026-12-31',
+  [PRIVACY_PATH]: '2027-01-01',
+  [TERMS_PATH]: '2027-01-01',
+  [DELETION_PATH]: '2027-01-01',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -125,7 +125,7 @@ const LIVE_TRIAL_POSTS = 0;
 // OURS (2026-12-28): PostHog's project key (public by design) and whether we
 // measure ChatGPT adverts. While both are off there is no cookie question and no
 // script. The privacy policy's words come first (ours/docs/visitors.md,
-// "Switching on"). Both on from 31/12/2026.
+// "Switching on"). Both on from 01/01/2027.
 const LIVE_POSTHOG_KEY = 'phc_nBBo76ZenGcSD7Raqb8cgMpvmNaReJtTHaU3oyWrt4QW';
 const LIVE_ADVERT_RESULTS = true;
 // OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in

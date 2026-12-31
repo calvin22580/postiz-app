@@ -42,7 +42,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('31/12/2026');
+    expect(facts.lastUpdated).toBe('01/01/2027');
     // paidPlans turns on with live sales (stripe-rollout.md), so follow the file
     expect(facts.paidPlans).toBe(defaults.paidPlans);
     expect(facts.effectiveDate).toBe('19/11/2026');

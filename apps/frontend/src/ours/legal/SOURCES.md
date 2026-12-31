@@ -52,7 +52,7 @@ pressing "Create and schedule" is the owner's approval (s.4).
 | Stripe | Yes (sandbox; live after Calvin's go) | Privacy s.2 "Payments", s.6 |
 | Google Gemini API (photo touch-ups) | No: PR 54 unmerged, no key | Privacy s.2, s.4, s.6 (live since 11/12/2026, ahead of the feature) |
 | DataForSEO ("Searches that matter") | No: `OURS_SEARCH_REPORT` off, no account | Privacy s.2, s.6 |
-| PostHog (EU) | Yes, from 31/12/2026, only after a yes: `OURS_POSTHOG_KEY` (app) and `LIVE_POSTHOG_KEY` (kanosena.com) | Behind `visitorAnalytics`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
+| PostHog (EU) | Yes, from 01/01/2027, only after a yes: `OURS_POSTHOG_KEY` (app) and `LIVE_POSTHOG_KEY` (kanosena.com) | Behind `visitorAnalytics`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
 | OpenAI, for our ChatGPT adverts (as a separate controller) | No: off without `OURS_OPENAI_ADS_PIXEL_ID` and `OURS_OPENAI_ADS_API_KEY`, only after a yes | Behind `advertResults`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
 | Autumn (plans, trials, usage, checkout) | Not yet: comes with the move of billing to Autumn (plan of 20/12/2026); today's code accepts only a test key on a local backend | Privacy s.2 "Payments", s.6, s.8 (added 20/12/2026) |
 | Amazon SES (guided first week reminders) | No: `OURS_FIRST_WEEK_REMINDERS` unset, no key on the Worker | Written in privacy s.2, s.3, s.6, s.8 and the deletion page, shown only when `firstWeek` is true (`ours/docs/guided-first-week.md`) |
