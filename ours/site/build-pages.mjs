@@ -130,6 +130,9 @@ const LIVE_ADVERT_RESULTS = false;
 // OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in
 // the live app (pages/photo-story.mjs). Never release it before the app has it.
 const LIVE_PHOTOS = 'on';
+// OURS (2026-12-28): 'on' once anyone can get posts from their own photos on
+// the app's /three-posts page (pull request 308). Only shows with photos on.
+const LIVE_FREE_TRY = 'off';
 // Whether the app takes a whole list of posts at once (OURS_MANY_POSTS). The adverts' pages say so only then.
 const LIVE_LIST = 'on';
 const { values: options } = parseArgs({ options: {
@@ -137,18 +140,22 @@ const { values: options } = parseArgs({ options: {
   plans: { type: 'string', default: LIVE_PLANS },
   'trial-posts': { type: 'string', default: String(LIVE_TRIAL_POSTS) },
   photos: { type: 'string', default: LIVE_PHOTOS },
+  'free-try': { type: 'string', default: LIVE_FREE_TRY },
   list: { type: 'string', default: LIVE_LIST },
   out: { type: 'string', default: PUBLIC },
   'posthog-key': { type: 'string', default: LIVE_POSTHOG_KEY },
   'advert-results': { type: 'boolean', default: LIVE_ADVERT_RESULTS },
 } });
 const VISITORS = !!options['posthog-key'] || options['advert-results'];
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS || options.list !== LIVE_LIST || options['posthog-key'] !== LIVE_POSTHOG_KEY || options['advert-results'] !== LIVE_ADVERT_RESULTS) && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS || options['free-try'] !== LIVE_FREE_TRY || options.list !== LIVE_LIST || options['posthog-key'] !== LIVE_POSTHOG_KEY || options['advert-results'] !== LIVE_ADVERT_RESULTS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
 const ALL_PLANS = options.plans === 'all';
 const PHOTOS = options.photos === 'on';
+const FREE_TRY = OPEN && PHOTOS && options['free-try'] === 'on';
+const TRY_URL = 'https://app.kanosena.com/three-posts';
+const TRY_LINK = `<a href="${TRY_URL}">Try it with your own photos</a>`;
 // OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
 // customer can use today on that plan (no AI images or videos, and no promise
 // about how many posts). On a phone only Standard lists them, and the others
@@ -545,7 +552,7 @@ ${ld(graph)}
 <body>
 ${siteHeader({ example: t.slug })}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, photos: PHOTOS, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, photos: PHOTOS, tryLink: FREE_TRY && TRY_LINK, esc })}
 
 ${footer}`;
 }
@@ -686,7 +693,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, photos: PHOTOS, esc })}
+${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, photos: PHOTOS, tryLink: FREE_TRY && TRY_LINK, esc })}
 
 ${footer}`;
 }
@@ -1173,10 +1180,10 @@ function signUpLabel(rel) {
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
 }
 
-// An advert's page with its own /go address in public/_redirects uses that instead.
-function trialLink(rel) {
-  const go = `/${dirname(rel)}/go`;
-  return readFileSync(join(PUBLIC, '_redirects'), 'utf8').includes(`\n${go} `) ? go : `${TRIAL_URL}?from=${signUpLabel(rel)}`;
+// An advert's page with its own /go address in public/_redirects uses that instead, and /try for the free try.
+function ownLink(rel, name, url) {
+  const own = `/${dirname(rel)}/${name}`;
+  return readFileSync(join(PUBLIC, '_redirects'), 'utf8').includes(`\n${own} `) ? own : `${url}?from=${signUpLabel(rel)}`;
 }
 
 function write(rel, content) {
@@ -1186,7 +1193,8 @@ function write(rel, content) {
   // show on theirs, which promises no tracking: they ask and record nothing.
   const visitors = VISITORS && rel.endsWith('.html') && !REVIEWED.includes(`/${dirname(rel)}/`) && rel !== `${EMBED_PATH.slice(1)}.html`;
   writeFileSync(file, (visitors ? content.replace('</head>', () => `${VISITORS_SCRIPT}\n</head>`) : content)
-    .replaceAll(`"${TRIAL_URL}"`, () => `"${trialLink(rel)}"`)
+    .replaceAll(`"${TRIAL_URL}"`, () => `"${ownLink(rel, 'go', TRIAL_URL)}"`)
+    .replaceAll(`"${TRY_URL}"`, () => `"${ownLink(rel, 'try', TRY_URL)}"`)
     .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
 }
@@ -1194,7 +1202,8 @@ function write(rel, content) {
 function template(file, path) {
   // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
   // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale,
-  // and <!-- photos --> or <!-- no photos --> to whether photos can become posts.
+  // and <!-- photos --> or <!-- no photos --> to whether photos can become posts,
+  // and <!-- free try --> to whether anyone can try that first without an account.
   const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
@@ -1208,7 +1217,7 @@ function template(file, path) {
     const sorted = html.match(sections).sort((a, b) => place(a) - place(b));
     return html.replace(sections, () => sorted.shift());
   };
-  const page = [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
+  const page = [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos'], FREE_TRY ? ['free try', 'no free try'] : ['no free try', 'free try']]
     .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'));
   return (PHOTOS && file === 'home.html' ? inOrder(page) : page)
     .replace('<!-- share image -->', () => shareImage(path))
@@ -1217,6 +1226,7 @@ function template(file, path) {
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
+    .replaceAll('<!-- try link -->', TRY_LINK)
     .replace('<!-- offers -->', offerCards)
     .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)
@@ -1272,7 +1282,7 @@ for (const page of [...basicsPages(esc, guidePaths), ...howtosPages(esc, guidePa
 }
 // Adverts lead to a trial, so their pages wait for the second part too.
 for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
-for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, list: options.list === 'on', run }) : []) {
+for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, tryLink: FREE_TRY && TRY_LINK, list: options.list === 'on', run }) : []) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader, crumbless: true, ...(page.look && { pageClosing: '' }) }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());

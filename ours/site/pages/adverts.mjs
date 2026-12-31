@@ -139,6 +139,8 @@ export const adverts = [
     lean: 'photos',
     // a post under the headline on a phone. Facebook's and Google's longer openings leave no room for it.
     peek: true,
+    // once anyone can try it with their own photos (LIVE_FREE_TRY), that comes before the trial
+    tryFirst: true,
     title: 'Your photos, a week of posts',
     description: 'Choose photos of your work and press one button. Kanosena writes the posts and puts them on Facebook and Instagram, one a day.',
     h1Html: 'Your photos. <span class="hl">A week of posts</span>',
@@ -205,7 +207,8 @@ const listBox = (esc) => {
 };
 
 // A short page: what it does, what it costs and when, then the questions people leave over.
-const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tiers, list }) => {
+const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tryLink, tiers, list }) => {
+  const tryFirst = tryLink && advert.tryFirst;
   const start = `Start a ${trialDays}-day trial for £0`;
   return {
     path: `${START_PATH}${advert.slug}/`,
@@ -218,9 +221,10 @@ const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tiers
       h1Html: advert.h1Html,
       ...(advert.peek && { under: storyPeek(esc, advertJobs) }),
       lede: advert.lede,
-      ctas: `<a class="btn" href="${trialUrl}">${start}</a>`,
-      small: `${trialDays}-day free trial, then from ${price} a month unless you cancel. Card needed.`,
-    }) + `
+      ctas: tryFirst ? tryLink.replace('<a ', '<a class="btn" ') : `<a class="btn" href="${trialUrl}">${start}</a>`,
+      small: tryFirst ? 'See the posts it would write from up to 3 photos. Free, with no sign-up and no card.' : `${trialDays}-day free trial, then from ${price} a month unless you cancel. Card needed.`,
+    }) + (tryFirst ? `
+      <p class="small">Or <a href="${trialUrl}">start a ${trialDays}-day free trial</a>, then from ${price} a month unless you cancel. Card needed.</p>` : '') + `
       <p class="small">After the trial your card is charged automatically. Cancel any time on the Plan and usage page.</p>`,
     ...(advert.lean === 'photos' ? { stage: storyStage(esc, advertJobs, '. 1 photo needs you.') } : { panel: listBox(esc) }),
     body: `<section id="how">
@@ -277,6 +281,7 @@ ${advert.lean === 'paste' ? `
   </section>
 
   ${faq(esc, [
+    ...(tryFirst ? [['Can I see my own posts before I pay?', 'Yes. Press “Try it with your own photos”, choose up to three, and read the Facebook posts Kanosena writes from them. If it can’t write a good one from a photo, it tells you why. It’s free, with no sign-up and no card. The photos go to Anthropic, whose AI writes the posts. We can only give away so many, so if they’ve all gone, try again another day.']] : []),
     [`What does ${price} get me that free tools don’t?`, `Less of your time. ${advert.lean === 'paste' ? 'Paste the whole list once, or hand over photos and get the posts written, and every one has its day and time.' : 'You hand over the photos, and get posts that are written, each with its day and time.'} Free tools, Meta’s own included, schedule posts too, and some help with the words, but usually one post at a time.`],
     ...(advert.lean === 'paste' ? advert.questions : [['What if I’ve already got the words?', list ? 'Paste them in, one post or a whole list. Add your photos and pick the times.' : 'Paste them in, one post at a time. Add your photos and pick the times.'], ['Will the posts be any good?', `Read them and see. AI writes them from what it can see in the photo, so tell it what it can’t: the job, the offer, the places you have left. Change any post before it goes out. If they’re not for you, cancel in the ${trialDays} days and pay nothing.`],
       ['Can I use photos with people in them?', 'If they’ve said yes. We send every photo you choose to Anthropic, whose AI writes and checks the posts, so leave children out, and any photo you wouldn’t want to share. If it spots a face, a number plate or a house number, that post waits and asks you first. It can miss one, so look through them too.'],
@@ -307,12 +312,12 @@ const listSteps = (esc, items, job) => {
       </ol>`;
 };
 
-export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, tiers, photos, list, run }) => adverts.filter((advert) => photos || !advert.onlyWithPhotos).map((advert) => ({
+export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, tryLink, allPlans, tiers, photos, list, run }) => adverts.filter((advert) => photos || !advert.onlyWithPhotos).map((advert) => ({
   ...advert,
   ...(list && advert.withList),
   // the page about pasting a list waits for the list
   ...(photos && (list || advert.withPhotos?.lean !== 'paste') && advert.withPhotos),
-})).map((advert) => advert.lean ? leanPage(esc, advert, { accountsPath, price, trialDays, trialUrl, tiers, list }) : ({
+})).map((advert) => advert.lean ? leanPage(esc, advert, { accountsPath, price, trialDays, trialUrl, tryLink, tiers, list }) : ({
   path: `${START_PATH}${advert.slug}/`,
   name: advert.title,
   title: `${advert.title} | Kanosena`,
