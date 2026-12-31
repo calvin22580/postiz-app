@@ -7,8 +7,10 @@
 // is identified: r_basicprofile with /v2/me instead of OpenID Connect.
 // Registered in place of upstream's provider by one marked line in
 // integrations/integration.manager.ts.
-import { AuthTokenDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { AnalyticsData, AuthTokenDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { LinkedinPageProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.page.provider';
+
+import { postResultsOn } from '@gitroom/nestjs-libraries/ours/post-results/post.results.config';
 
 // Lite profile fields r_basicprofile allows, with the picture URLs resolved
 // the same way upstream reads Page logos (logoV2(original~:playableStreams)).
@@ -25,6 +27,15 @@ export class OursLinkedinPageProvider extends LinkedinPageProvider {
     'w_organization_social',
     'r_organization_social',
   ];
+
+  // Without a post's statistics upstream falls back to its likes and comments,
+  // and reads a refusal there as 0 of both. "How your posts did" shows a 0 only
+  // when it is one, so while it is on two zeros on their own say nothing.
+  override async postAnalytics(integrationId: string, accessToken: string, postId: string, date: number): Promise<AnalyticsData[]> {
+    const reported = await super.postAnalytics(integrationId, accessToken, postId, date);
+    const fallback = reported.length > 0 && reported.every(({ label }) => label === 'Likes' || label === 'Comments');
+    return postResultsOn() && fallback && reported.every(({ data }) => data.every(({ total }) => !Number(total))) ? [] : reported;
+  }
 
   private async me(accessToken: string) {
     const data = await (

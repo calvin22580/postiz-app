@@ -385,6 +385,7 @@ class ReleaseTest(unittest.TestCase):
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
             "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED", "OURS_PHOTO_EDITS",
+            "OURS_POST_RESULTS",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -609,6 +610,7 @@ esac
         self.locks(SOURCE, CLOSED, INVENTORY)
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
         self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_PHOTO_EDITS"}], "Controlled trial configuration refused")
+        self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_POST_RESULTS"}], "Controlled trial configuration refused")
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
     # OURS (2026-12-19): upstream's AI helper must not report usage to

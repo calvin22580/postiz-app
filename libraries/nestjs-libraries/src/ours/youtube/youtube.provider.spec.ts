@@ -21,6 +21,17 @@ describe('YouTube provider (only the scopes we use)', () => {
     vi.unstubAllEnvs();
   });
 
+  it('leaves out the favourites YouTube retired, only while every post is counted', async () => {
+    const reported = ['Views', 'Favorites'].map((label) => ({ label, percentageChange: 0, data: [{ total: '0', date: '2026-12-27' }] }));
+    const upstream = vi.spyOn(YoutubeProvider.prototype, 'postAnalytics').mockResolvedValue(reported);
+    const labels = async () => (await new OursYoutubeProvider().postAnalytics('c', 't', 'v', 30)).map((m) => m.label);
+    vi.stubEnv('OURS_POST_RESULTS', '');
+    expect(await labels()).toEqual(['Views', 'Favorites']);
+    vi.stubEnv('OURS_POST_RESULTS', 'true');
+    expect(await labels()).toEqual(['Views']);
+    upstream.mockRestore();
+  });
+
   it('replaces upstream youtube in the provider list', () => {
     const list = socialIntegrationList.filter((p) => p.identifier === 'youtube');
     expect(list).toHaveLength(1);

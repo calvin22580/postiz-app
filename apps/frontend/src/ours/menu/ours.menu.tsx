@@ -4,6 +4,7 @@
 // useMenuItem hook, so this is a hook too).
 import { ReactNode } from 'react';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
+import { usePostResultsStatus } from '@gitroom/frontend/ours/post-results/post.results.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { usePhotoPosts } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -37,6 +38,12 @@ const headerTitles = (t: (key: string, fallback: string) => string) => [
     hide: true,
   },
   {
+    name: t('ours_how_your_posts_did', 'How your posts did'),
+    icon: null as ReactNode,
+    path: '/post-results',
+    hide: true,
+  },
+  {
     name: t('ours_many_posts', 'Add many posts'),
     icon: null as ReactNode,
     path: '/many-posts',
@@ -56,6 +63,10 @@ export const useOursFirstMenu = (
   // "AI assistants" (Use Kanosena in Claude and ChatGPT) shows only while the
   // assistant connector is on
   const { data: connector } = useConnectorStatus();
+  // "Results" (How your posts did) shows only while it is switched on. On every
+  // plan: it counts the owner's own posts too. "What worked" is then a tab on
+  // it (ours/post-results/results.tabs.tsx), so there is one entry for results.
+  const { data: postResults } = usePostResultsStatus();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
   // "Photo posts" shows only while photos into posts is on
@@ -182,8 +193,33 @@ export const useOursFirstMenu = (
         </svg>
       ),
       path: '/results',
-      hide,
+      hide: hide || !!postResults?.on,
     },
+    ...(postResults?.on
+      ? [
+          {
+            name: t('ours_menu_results', 'Results'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M4 4v16h16M8 14l3.5-4 3 3L20 7"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/post-results',
+          },
+        ]
+      : []),
     {
       name: t('ours_menu_plan', 'Plan'),
       icon: (

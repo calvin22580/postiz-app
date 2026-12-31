@@ -17,6 +17,7 @@ import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { SearchSection } from '@gitroom/frontend/ours/search/search.section';
 import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { ResultsTabs } from '@gitroom/frontend/ours/post-results/results.tabs';
 
 
 const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
@@ -328,6 +329,7 @@ export const ResultsPage: FC = () => {
 
   return (
     <Shell>
+      <ResultsTabs current="/results" />
       <div className="flex flex-col gap-[6px]">
         <h1 className="k-display text-[28px] leading-[1.15]" data-testid="results-heading">
           What worked
