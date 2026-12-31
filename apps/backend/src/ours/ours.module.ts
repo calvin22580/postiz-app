@@ -75,6 +75,12 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { ManyPostsController } from '@gitroom/backend/ours/many.posts.controller';
+import { ManyPostsService } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.service';
+import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
+import { PhotoPostsController } from '@gitroom/backend/ours/photo.posts.controller';
+import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
+import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -88,8 +94,14 @@ import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit
 import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
 import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.repository';
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
+import { AccountNoticesInterceptor } from '@gitroom/backend/ours/account-notices/account.notices.interceptor';
+import { AccountNoticesRepository } from '@gitroom/nestjs-libraries/ours/account-notices/account.notices.repository';
+import { AccountNoticesService } from '@gitroom/nestjs-libraries/ours/account-notices/account.notices.service';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { AdResultsController } from '@gitroom/backend/ours/ad.results.controller';
+import { AdResultsService } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.service';
+import { AdResultsRepository } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.repository';
 import { HealthController } from '@gitroom/backend/ours/health.controller';
 import { HealthService } from '@gitroom/nestjs-libraries/ours/health/health.service';
 import { HealthRepository } from '@gitroom/nestjs-libraries/ours/health/health.repository';
@@ -107,8 +119,11 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  ManyPostsController,
+  PhotoPostsController,
   TeamInvitesController,
   UnfinishedChannelController,
+  AdResultsController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -185,12 +200,21 @@ const publicController = [
     PhotoService,
     PhotoRepository,
     PhotoStorage,
+    // Many posts at once. Off unless OURS_MANY_POSTS=true
+    ManyPostsService,
+    ManyPostsRepository,
+    // Photos into scheduled posts. Off unless OURS_PHOTO_POSTS=true
+    PhotoPostsService,
+    PhotoPostsRepository,
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
     // Removing a channel nobody finished connecting, whatever that setting says
     UnfinishedChannelService,
     UnfinishedChannelRepository,
+    // Which adverts led to an account, a trial or a payment. Off without OpenAI's settings
+    AdResultsService,
+    AdResultsRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
@@ -254,6 +278,11 @@ const publicController = [
     { provide: APP_INTERCEPTOR, useClass: LoginLimitInterceptor },
     // A new password set by upstream's reset follows the sign-up rule
     { provide: APP_INTERCEPTOR, useClass: ResetPasswordRuleInterceptor },
+    // People are told by email when their password, channels or assistants
+    // change, or their account is deleted
+    AccountNoticesService,
+    AccountNoticesRepository,
+    { provide: APP_INTERCEPTOR, useClass: AccountNoticesInterceptor },
     // Upstream's public OAuth client registration (AI assistants connecting):
     // registrations per network and overall are limited, and their size capped
     ClientRegistrationLimitService,

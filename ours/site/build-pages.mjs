@@ -1,7 +1,7 @@
 // OURS (2026-12-16): assembles the home and sample templates with the shared site frame.
 // Builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs, pages/industries.mjs and pages/roofers.mjs, the free guides for any trade from
-// pages/basics.mjs, the comparisons from pages/compare.mjs, the pages adverts open from pages/adverts.mjs, the company pages (About us, Connected accounts,
+// pages/basics.mjs, pages/howtos.mjs, pages/facebook.mjs, pages/reviews.mjs and pages/awareness.mjs, the comparisons from pages/compare.mjs and pages/buyers.mjs, the pages adverts open from pages/adverts.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
@@ -25,15 +25,24 @@ import { COMPANY, connectable as available, notYetLine, promises, platforms, upd
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
+import { PHOTO_CHANNELS, PHOTO_LIMIT, storyFacts, storyStage, storySteps, storyUpdate, storyWords } from './pages/photo-story.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
-import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { AWARENESS_PATH, BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, TIMES_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { SAFE_PATH, howtos, howtosPages } from './pages/howtos.mjs';
+import { facebookGuides, facebookPages } from './pages/facebook.mjs';
+import { QR_PATH, reviewGuides, reviewPages } from './pages/reviews.mjs';
+import { AWARENESS_FILE, awarenessDays, awarenessGuides, awarenessPages } from './pages/awareness.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
-import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
+import { INDUSTRIES_CHECKED, industries } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
+import { CALCULATOR_PATH, buyerGuides, buyerPages } from './pages/buyers.mjs';
+import { freeTools, toolExtras, toolFiles, toolPages } from './pages/tools.mjs';
+import { EMBED_PATH } from './pages/tools/make-a-dates-calendar.mjs';
 import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
+import { VISITORS_SCRIPT, buildVisitors } from './pages/visitors.bundle.mjs';
 
 const ORIGIN = 'https://kanosena.com';
 const ABOUT_PATH = '/about/';
@@ -51,26 +60,35 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-29',
+  '/': '2026-12-30',
   '/sample-week/': '2026-12-27',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-27'])),
-  '/channels/x/': '2026-12-29',
-  '/channels/telegram/': '2026-12-29',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-30'])),
+  '/channels/x/': '2026-12-30',
+  '/channels/telegram/': '2026-12-30',
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
   [ACCOUNTS_PATH]: '2026-12-29',
   [UPDATES_PATH]: '2026-12-29',
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
-  [`${HUB_PATH}dental-practices/`]: '2026-12-29',
-  [AI_PATH]: '2026-12-28',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
-  [HUB_PATH]: '2026-12-27',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-30'])),
+  [HUB_PATH + 'vets/']: '2026-12-30',
+  [HUB_PATH + 'electricians/']: '2026-12-30',
+  [HUB_PATH + 'tradespeople/']: '2026-12-30',
+  [HUB_PATH + 'therapists-and-counsellors/']: '2026-12-30',
+  [HUB_PATH + 'audiologists/']: '2026-12-30',
+  [`${HUB_PATH}dental-practices/`]: '2026-12-30',
+  [AI_PATH]: '2026-12-30',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-30'])),
+  [HUB_PATH]: '2026-12-30',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
+  ...Object.fromEntries([...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides, ...freeTools].map(h => [h.path, '2026-12-30'])),
+  [CALENDAR_PATH]: '2026-12-30',
+  [SCHEDULE_PATH]: '2026-12-30',
+  [TIMES_PATH]: '2026-12-30',
+  ...Object.fromEntries([...comparisons, ...buyerGuides].map(c => [c.path, '2026-12-30'])),
   [ROOFERS_PATH]: '2026-12-27',
-  [ABOUT_PATH]: '2026-12-27',
-  [PRIVACY_PATH]: '2026-12-29',
-  [TERMS_PATH]: '2026-12-29',
-  [DELETION_PATH]: '2026-12-29',
+  [ABOUT_PATH]: '2026-12-30',
+  [PRIVACY_PATH]: '2026-12-30',
+  [TERMS_PATH]: '2026-12-30',
+  [DELETION_PATH]: '2026-12-30',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -104,22 +122,39 @@ const LIVE = 'open';
 // shows once sign-up is open.
 const LIVE_PLANS = 'all';
 const LIVE_TRIAL_POSTS = 0;
+// OURS (2026-12-28): PostHog's project key (public by design) and whether we
+// measure ChatGPT adverts. Both off: no cookie question and no script. The
+// privacy policy's words come first (ours/docs/visitors.md, "Switching on").
+const LIVE_POSTHOG_KEY = '';
+const LIVE_ADVERT_RESULTS = false;
+// OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in
+// the live app (pages/photo-story.mjs). Never release it before the app has it.
+const LIVE_PHOTOS = 'on';
+// Whether the app takes a whole list of posts at once (OURS_MANY_POSTS). The adverts' pages say so only then.
+const LIVE_LIST = 'on';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
   'trial-posts': { type: 'string', default: String(LIVE_TRIAL_POSTS) },
+  photos: { type: 'string', default: LIVE_PHOTOS },
+  list: { type: 'string', default: LIVE_LIST },
   out: { type: 'string', default: PUBLIC },
+  'posthog-key': { type: 'string', default: LIVE_POSTHOG_KEY },
+  'advert-results': { type: 'boolean', default: LIVE_ADVERT_RESULTS },
 } });
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS) && resolve(options.out) === PUBLIC) {
+const VISITORS = !!options['posthog-key'] || options['advert-results'];
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS || options.list !== LIVE_LIST || options['posthog-key'] !== LIVE_POSTHOG_KEY || options['advert-results'] !== LIVE_ADVERT_RESULTS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
 const ALL_PLANS = options.plans === 'all';
+const PHOTOS = options.photos === 'on';
 // OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
 // customer can use today on that plan (no AI images or videos, and no promise
 // about how many posts). On a phone only Standard lists them, and the others
 // say "Everything in Standard".
 const EVERY_PLAN = [
+  ...(PHOTOS ? ['Turn photos into scheduled posts'] : []),
   'One calendar for every post',
   'Post to several channels at once',
   'Different words on each channel',
@@ -190,7 +225,7 @@ const access = OPEN ? {
   offer: '',
 };
 // The comparisons give our price, so they wait for the second part.
-const compared = OPEN ? comparisons : [];
+const compared = OPEN ? [...comparisons, ...buyerGuides] : [];
 
 const esc = (s) =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -233,12 +268,12 @@ function shareImage(path) {
 // Pages a platform is reviewing keep the look it saw, byte for byte (site.css).
 const REVIEWED = [APP_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH];
 
-function head({ title, description, path, type = 'article' }) {
+function head({ title, description, path, type = 'article', look = [], scripts: own }) {
   const url = ORIGIN + path;
   const reviewed = REVIEWED.includes(path);
-  const styles = path === APP_PATH ? ['site'] : reviewed ? ['site', 'marketing'] : ['look', ...(path === ROOFERS_PATH ? ['guide', 'pages'] : [path.startsWith(HUB_PATH) ? 'guide' : 'pages'])];
+  const styles = path === APP_PATH ? ['site'] : reviewed ? ['site', 'marketing'] : ['look', ...(path === ROOFERS_PATH ? ['guide', 'pages'] : [path.startsWith(HUB_PATH) ? 'guide' : 'pages', ...toolFiles(path)?.styles ?? []]), ...look];
   const prompt = path.startsWith(AI_PATH) ? '\n<link rel="stylesheet" href="/assistants.css">\n<link rel="alternate" type="text/plain" title="Connection prompt" href="' + path + 'prompt.txt">' : '';
-  const scripts = path.startsWith(HUB_PATH) ? ['guide', 'marketing'] : prompt || [ACCOUNTS_PATH, CALENDAR_PATH].includes(path) ? ['marketing'] : adverts.some(({ slug, paste }) => paste && path === `${START_PATH}${slug}/`) ? ['start'] : [];
+  const scripts = own ?? (path.startsWith(HUB_PATH) ? ['guide', 'marketing'] : path === SAFE_PATH ? ['safe-zone'] : path === QR_PATH ? ['qrcode-generator', 'qr-code'] : path === CALCULATOR_PATH ? ['tool-prices'] : toolFiles(path) ? toolFiles(path).scripts : prompt || [ACCOUNTS_PATH, CALENDAR_PATH, AWARENESS_PATH].includes(path) ? ['marketing'] : adverts.some(({ slug, paste }) => paste && path === `${START_PATH}${slug}/`) ? ['start'] : []);
   return `<!doctype html>
 <!-- OURS: generated by ours/site/build-pages.mjs from ours/site/pages/*.mjs. Edit those, not this file. -->
 <html lang="en-GB">
@@ -434,7 +469,7 @@ const renderFooter = (legalFrame = false) => `${legalFrame ? '' : `<aside aria-l
         ${links([['About us', ABOUT_PATH], ['Updates', UPDATES_PATH], ['LinkedIn', COMPANY.linkedin], ['Source code', 'https://github.com/calvin22580/postiz-app']])}
       </nav>
       <nav aria-label="Help"><strong>Help</strong>
-        ${links([['Questions', '/#questions'], ...(legalFrame ? [] : [['Optional AI guides', AI_PATH]]), ['Privacy policy', PRIVACY_PATH], ['Terms of service', TERMS_PATH], ['Data deletion', DELETION_PATH]])}
+        ${links([['Questions', '/#questions'], ...(legalFrame ? [] : [['Using the app', 'https://app.kanosena.com/help.html'], ['Optional AI guides', AI_PATH]]), ['Privacy policy', PRIVACY_PATH], ['Terms of service', TERMS_PATH], ['Data deletion', DELETION_PATH]])}
       </nav>
     </div>
     <p class="legal">© 2026 ${esc(COMPANY.legalName)}.${legalFrame ? '' : ` Kanosena is a trading name of ${esc(COMPANY.legalName)}.`} Registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>. Registered office: ${esc(COMPANY.office)}.</p>
@@ -510,7 +545,7 @@ ${ld(graph)}
 <body>
 ${siteHeader({ example: t.slug })}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, photos: PHOTOS, esc })}
 
 ${footer}`;
 }
@@ -637,7 +672,7 @@ function hubPage() {
         publisher: { '@id': ORG_ID },
         dateModified: lastModified(HUB_PATH),
         breadcrumb: { '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
-        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH, ...[...basics, ...compared].map((b) => b.path)]
+        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH, ...[...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides, ...freeTools, ...compared].map((b) => b.path)]
           .map((path) => ({ '@id': `${ORIGIN}${path}#webpage` })),
       },
       { ...bc.data, '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
@@ -651,7 +686,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, esc })}
+${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, photos: PHOTOS, esc })}
 
 ${footer}`;
 }
@@ -672,6 +707,9 @@ function companyPage({
   pageType = 'WebPage',
   pageHeader = siteHeader(),
   crumbless = false,
+  look,
+  scripts,
+  stage = '',
   pageClosing = siteClosing('', !path.startsWith(AI_PATH)),
 }) {
   const bc = crumbs([
@@ -697,7 +735,7 @@ function companyPage({
       { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
     ],
   };
-  return `${head({ title, description, path, type: 'website' })}
+  return `${head({ title, description, path, type: 'website', look, scripts })}
 <script type="application/ld+json">
 ${ld(graph)}
 </script>
@@ -714,7 +752,7 @@ ${pageHeader}
       <p class="lede">${esc(lede)}</p>${path.startsWith(AI_PATH) ? `
       <p class="ctas"><a class="btn" href="#connect">Setup and permissions</a> <a class="btn-line" href="#chat-only">Draft in chat</a></p>` : ''}`}
     </div>${panel ? `
-    <div class="panel">${panel}</div>` : ''}
+    <div class="panel">${panel}</div>` : ''}${stage}
   </div>
 
   ${body}
@@ -726,8 +764,9 @@ ${path === APP_PATH ? reviewFooter : footer}`;
 }
 
 
+const facts = PHOTOS ? storyFacts(promises) : promises;
 const promiseList = () =>
-  promises.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
+  facts.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
 
 // Four posts from a business's example month.
 const run = (slug) => `<ul class="run">
@@ -744,12 +783,14 @@ function aboutPage() {
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
   if (COMPANY.founder) facts.unshift(['Founder and director', esc(COMPANY.founder)]);
+  const names = available.map(({ name }) => name);
   const body = `<section id="what">
     <div class="wrap split what">
       <div class="say">
-        <h2>What we do</h2>
-        <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.</p>
-        <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+        <h2>What is Kanosena?</h2>
+        <p>${PHOTOS ? 'Kanosena helps UK small businesses keep up with social media. Choose photos of your work and press one button, and it writes the posts and puts them in your calendar. You can write your own posts too.' : 'Kanosena is a social media calendar for UK small businesses. You write a post once, choose the accounts it goes to and pick the time. Kanosena publishes it for you, so you can plan a month of posts in one sitting.'}</p>
+        <p>It’s for people who run their own business and do their own posts, such as cafés, salons, builders, shops and solicitors. New accounts can connect ${names.slice(0, -1).map(esc).join(', ')} and ${esc(names.at(-1))}.</p>
+        <p>In Calendar, choose Add Channel to connect an account. ${PHOTOS ? 'Then choose photos and press Create and schedule, or choose Create Post to write your own' : 'Choose Create Post to write or paste your text. Check the account and time, then select Schedule'}. You can change or cancel a scheduled post before it goes out.</p>
         <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
       </div>
       <div class="card" id="who">
@@ -787,7 +828,7 @@ function aboutPage() {
     path: ABOUT_PATH,
     pageType: 'AboutPage',
     name: 'About us',
-    title: 'About Kanosena | Kanosena',
+    title: 'What is Kanosena, and who runs it?',
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: `We help small businesses stay in front of their customers, with one calendar to plan a month of posts in. Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}.`,
@@ -876,7 +917,7 @@ function accountsPage() {
     <div class="wrap split">
       <h2>Disconnecting and deleting</h2>
       <div class="say">
-      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
+      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. The posts already on your Page or profile stay where they are. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
       <p>This service uses the Tumblr application programming interface but is not endorsed or certified by Tumblr, Inc. All of the Tumblr logos and trademarks displayed on this service are the property of Tumblr, Inc.</p>
       </div>
@@ -962,7 +1003,7 @@ function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap">
       <ol class="updates">
-        ${updates
+        ${(PHOTOS ? [storyUpdate, ...updates] : updates)
           .map(
             (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>
@@ -1112,7 +1153,7 @@ function roofersPage() {
 }
 
 function sitemap() {
-  const urls = ['/', AI_PATH, ...guides.map(g => AI_PATH + g.slug + '/'), '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, ...channelPaths, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.filter((t) => !unreleased.includes(t.slug)).map((t) => `${HUB_PATH}${t.slug}/`), ...[...basics, ...compared].map((b) => b.path)];
+  const urls = ['/', AI_PATH, ...guides.map(g => AI_PATH + g.slug + '/'), '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, ...channelPaths, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.filter((t) => !unreleased.includes(t.slug)).map((t) => `${HUB_PATH}${t.slug}/`), ...[...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides, ...freeTools, ...compared].map((b) => b.path)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -1126,7 +1167,7 @@ ${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</l
 // (SIGNUP_SOURCES in libraries/helpers/src/ours/signup.source.ts).
 function signUpLabel(rel) {
   const [section, page] = dirname(rel).split('/');
-  if (section === 'start') return `ad-${page}-a`;
+  if (section === 'start') return adverts.find(({ slug }) => slug === page).label ?? `ad-${page}-a`;
   if (section === '.') return 'home';
   if (section === 'social-media-for') return page ? `trade-${page}` : 'trades';
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
@@ -1141,7 +1182,10 @@ function trialLink(rel) {
 function write(rel, content) {
   const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content
+  // Not on the pages Google's review saw (REVIEWED), nor on the list other websites
+  // show on theirs, which promises no tracking: they ask and record nothing.
+  const visitors = VISITORS && rel.endsWith('.html') && !REVIEWED.includes(`/${dirname(rel)}/`) && rel !== `${EMBED_PATH.slice(1)}.html`;
+  writeFileSync(file, (visitors ? content.replace('</head>', () => `${VISITORS_SCRIPT}\n</head>`) : content)
     .replaceAll(`"${TRIAL_URL}"`, () => `"${trialLink(rel)}"`)
     .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
@@ -1149,14 +1193,27 @@ function write(rel, content) {
 
 function template(file, path) {
   // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
-  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale.
+  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale,
+  // and <!-- photos --> or <!-- no photos --> to whether photos can become posts.
   const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
     .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
-  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans']]
-    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
+  // The photos version tells its story in three steps, so the price and who we are come straight after them.
+  // Everything about writing your own posts follows, instead of coming between the two.
+  const inOrder = (html) => {
+    const sections = /^  <section .*?^  <\/section>\n/gms;
+    const order = ['how', 'pricing', 'control', 'industries', 'calendar-to-try', 'by-hand', 'reach', 'questions', 'google'];
+    const place = (section) => order.indexOf(section.match(/ id="(.+?)"/)[1]);
+    const sorted = html.match(sections).sort((a, b) => place(a) - place(b));
+    return html.replace(sections, () => sorted.shift());
+  };
+  const page = [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
+    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'));
+  return (PHOTOS && file === 'home.html' ? inOrder(page) : page)
     .replace('<!-- share image -->', () => shareImage(path))
+    .replace('<!-- photo channels -->', PHOTO_CHANNELS)
+    .replace('<!-- photo limit -->', PHOTO_LIMIT)
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
@@ -1169,12 +1226,15 @@ function template(file, path) {
     .replace('<!-- logo -->', () => LOGO('#121212'))
     .replace('<!-- word -->', () => esc(showcaseWord()))
     .replace('<!-- showcase -->', showcaseCards)
+    .replace('<!-- story words -->', () => storyWords(esc))
+    .replace('<!-- story stage -->', () => storyStage(esc))
+    .replace('<!-- story steps -->', () => storySteps(esc))
     .replace('<!-- previews -->', showcasePreviews)
     .replace('<!-- connect -->', connectRows)
     .replace('<!-- reach -->', reachRows)
     .replace('<!-- month -->', showcaseMonth)
     .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
-    .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
+    .replace('<!-- facts -->', () => facts.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- not yet -->', () => notYetLine(ACCOUNTS_PATH))
     .replace('<!-- coming -->', () => platforms.filter(p => p.wall && !available.includes(p)).map(p => `<li>${esc(p.name)}</li>`).join(''))
@@ -1186,8 +1246,15 @@ function template(file, path) {
     .replace('<!-- footer -->', () => footer);
 }
 
+rmSync(join(options.out, 'visitors'), { recursive: true, force: true });
+if (VISITORS) await buildVisitors({ out: options.out, posthogKey: options['posthog-key'], adverts: options['advert-results'] });
 write('index.html', template('home.html', '/'));
 write('examples.json', JSON.stringify(otherMonths(available)) + '\n');
+// OURS (2026-12-27): the app's First week offers the same posts to fill in (first-week/trade.posts.ts)
+if (resolve(options.out) === PUBLIC) {
+  const tradePosts = trades.map(({ slug, name, group }) => JSON.stringify({ slug, name, group, posts: industries[slug].drafts }));
+  writeFileSync(join(PUBLIC, '../../../apps/frontend/src/ours/first-week/trade.posts.json'), `[\n${tradePosts.join(',\n')}\n]\n`);
+}
 write('sample-week/index.html', template('sample-week.html', '/sample-week/'));
 for (const guide of [null, ...guides]) {
   const page = assistantPage(guide, esc);
@@ -1198,18 +1265,21 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
-for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
-for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
+const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, photos: PHOTOS, tiers: TIERS };
+for (const { path } of [...comparisons, ...buyerGuides]) rmSync(join(options.out, path, 'index.html'), { force: true });
+for (const page of [...basicsPages(esc, guidePaths), ...howtosPages(esc, guidePaths), ...facebookPages(esc, guidePaths), ...reviewPages(esc), ...awarenessPages(esc, guidePaths), ...toolPages(esc, guidePaths), ...(OPEN ? [...comparePages(esc, guidePaths), ...buyerPages(esc, guidePaths)] : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
 }
 // Adverts lead to a trial, so their pages wait for the second part too.
 for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
-for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, run }) : []) {
-  write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader, crumbless: true }));
+for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, list: options.list === 'on', run }) : []) {
+  write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader, crumbless: true, ...(page.look && { pageClosing: '' }) }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
+write(AWARENESS_PATH.slice(1) + AWARENESS_FILE + '.ics', calendarIcs(awarenessDays, { name: 'UK awareness days 2027', stamp: '20261227', prefix: 'awareness-' }));
+write(AWARENESS_PATH.slice(1) + AWARENESS_FILE + '.csv', calendarCsv(awarenessDays, 'Nation'));
+for (const [file, content] of toolExtras(esc)) write(file, content);
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 for (const platform of available) {

@@ -117,7 +117,7 @@ Explain the access before I choose. With no ticks the connection is read-only, a
 
 Once connected, use integrationList to check my business, my channel and whether saving is allowed now, and integrationSchema for the channel's rules. Say that a Sandbox channel is for tests. Show me the exact text, business, account, channel, destination, settings, links and media (say if there are none), and the suggested local date, time and time zone. Wait for my explicit confirmation. If anything changes, ask again.
 
-Only after I confirm, call saveDraftsForReview once with one socialPost item, one post, no replies, shortLink: false and the time in UTC. Share any warnings and the reviewAt link exactly as returned. The time is a suggestion. Someone in my team opens the draft in Kanosena, checks it and schedules it there. You cannot approve, schedule or publish. Never import or delete anything unless I ask and confirm the exact item.
+Only after I confirm, call saveDraftsForReview once with one socialPost item, one post, no replies and the time in UTC. Share any warnings and the reviewAt link exactly as returned. The time is a suggestion. Someone in my team opens the draft in Kanosena, checks it and schedules it there. You cannot approve, schedule or publish. Never import or delete anything unless I ask and confirm the exact item.
 
 If I decline, setup fails or the save tool is missing, keep the post in chat and say it was not saved. Never use a scheduling tool instead. If a save is unclear, don't try again. Ask me to check the calendar first.`;
 }
@@ -140,7 +140,7 @@ function start(guide, path, esc) {
       <div class="wrap prompt-card" id="connect">
         <h2 id="request">Save a draft <span class="hl">for review</span></h2>
         <p>Write the post in chat first. Connecting is optional.</p>
-        <p>Any Kanosena account can connect. Saving also needs an active plan or trial and a <a href="/connected-accounts/#now">connected channel</a>.</p>
+        <p>Any Kanosena account can connect. Saving also needs an active plan or trial and a <a href="/connected-accounts/#now">connected channel</a>. Plans and trials aren’t available in the EU, Iceland, Liechtenstein or Norway for now.</p>
         <h3>What the app can read</h3>
         <p>You sign in yourself in a browser and choose what the app can do. For <b>read-only access</b>, leave every box unticked. The app and its provider can then see</p>
         <ul class="permissions">
@@ -242,6 +242,11 @@ function clientPage(guide) {
         </${list}>
         ${address()}
         <details class="help"><summary>Trouble connecting?</summary><p>${guide.trouble}</p></details>
+        <details class="help"><summary>Connected, but can’t save?</summary>
+          <p><b>No save tool, or “Unknown tool”?</b> You probably didn’t tick that access when you signed in. <a href="#connections">Disconnect and connect again</a> to tick it. If it’s still missing, check that your assistant’s workspace allows it, or <a href="mailto:support@kanosena.com">contact support</a>.</p>
+          <p><b>Saving refused?</b> The message gives the reason, such as no active plan or trial. The post is still in your chat.</p>
+          <p><b>Asked to sign in again?</b> You may have disconnected the app, or your access in Kanosena changed. Sign in and choose the access again.</p>
+        </details>
       </div>
     </section>`;
 }
@@ -292,6 +297,12 @@ function review(guide) {
           <p>Share only public details about your business. Here’s a fictional example.</p>
           <blockquote>“${example}”</blockquote>
           <p>Before saving, check the exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone. Confirm only that draft. Check again after any change or in a new chat.</p>
+          <p><b>More to ask</b></p>
+          <ul class="permissions">
+            <li>What’s planned on my Kanosena calendar next week?</li>
+            <li>Which channels have I connected in Kanosena, and what are the rules for each one?</li>
+            <li>Write a post from my Kanosena business profile and ask me before saving it as a draft.</li>
+          </ul>
         </div>
         <div>
           <h2>Find it in <span class="hl">Calendar</span></h2>
@@ -315,7 +326,7 @@ export function assistantPage(guide, esc) {
     description: guide?.description ?? 'Connect Claude, ChatGPT, Codex CLI or another MCP app to Kanosena. Choose what it can see, and check every draft before you schedule it.',
     eyebrow: guide?.surface,
     h1Html: guide?.slug === 'mcp' ? 'Connect via <span class="hl">MCP</span>' : guide ? 'Connect <span class="hl">' + guide.name + '</span>' : 'From chat to <span class="hl">Calendar</span>',
-    lede: (guide?.lede ?? 'Already write with an AI assistant? Save a draft in your Kanosena calendar, then check it yourself.') + ' You choose the access and schedule every post yourself.',
+    lede: (guide?.lede ?? 'Already write with an AI assistant? Save a draft in your Kanosena calendar, then check it yourself.') + ' You choose the access and schedule each saved draft yourself.',
     panel: chat(guide, esc),
     body: guide
       ? [how(guide), chatOnly(), start(guide, path, esc), clientPage(guide), review(guide), `<section>

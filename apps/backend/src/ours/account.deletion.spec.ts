@@ -237,6 +237,9 @@ const memoryDb = () => {
       userOrganization: model('userOrganization'),
       oursBillingReview: model('oursBillingReview'),
       oursAutumnCustomer: model('oursAutumnCustomer'),
+      // the channel pictures listed as they close (plan.closure.db.spec.ts)
+      integration: { findMany: async () => [] as Row[] },
+      oursFileRemoval: { createMany: async () => ({ count: 0 }) },
     };
   };
   const db = {
@@ -546,7 +549,7 @@ describe('account closure billing check', () => {
     records.forEach(store.seedBilling);
     const { preview, remove, removed } = appOver(store);
     const before = store.snapshot();
-    await expect(preview()).resolves.toEqual({ hasSubscription: false, hasAdditionalMembers: true });
+    await expect(preview()).resolves.toEqual({ closesBusiness: true, hasSubscription: false, hasAdditionalMembers: true });
     expect(store.snapshot()).toEqual(before);
     await remove();
     removed();

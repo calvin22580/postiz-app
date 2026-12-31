@@ -1,0 +1,83 @@
+/* OURS (2026-12-28): the short pages our adverts open. Not named after them: ad blockers stop /advert.css. */
+.listed label{display:block;margin-bottom:10px;font-weight:600}
+.listed textarea{width:100%;padding:13px 14px;border:1px solid #B5AFC6;border-radius:12px;background:#fff;color:var(--k-ink);font:inherit;font-size:16px;line-height:1.45;resize:vertical}
+.listed .btn{width:100%;margin-top:12px;background:var(--k-violet);color:#fff}
+.listed .found{margin:18px 0 6px;font-size:18px}
+.queue li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:13px;align-items:center;padding:11px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.4}
+.queue .photo{width:64px;height:64px;border-radius:10px;object-fit:cover}
+.queue i.photo{display:grid;place-items:center;padding:4px;border:1px dashed #B5AFC6;font-size:12px;font-style:normal;line-height:1.2;text-align:center;color:#5B5868}
+.queue p{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.queue span{display:block;margin-bottom:2px;font-size:14px;color:#5B5868}
+.queue span b{color:var(--k-ink)}
+.queue span img{display:inline-block;width:16px;height:16px;margin-left:4px;border-radius:4px;vertical-align:-3px}
+.handset .box.tall{height:240px;margin:14px 0;overflow:hidden;background:#fff}
+.handset .box b{color:var(--k-ink)}
+.handset>div>.btn{width:100%;min-height:50px;margin-top:14px;border-radius:14px;font-size:16px;background:var(--k-violet);color:#fff}
+.handset h4+ul{margin-top:14px}
+#how .fine{margin-top:22px}
+main{padding-bottom:clamp(56px,7vw,96px)}
+.bill{display:grid;gap:18px}
+.bill li{display:grid;gap:3px;padding-left:20px;border-left:3px solid var(--k-ink)}
+.bill b{font-size:19px}
+.hero .story{margin-top:clamp(28px,3vw,44px)}
+/* photo-story.css was written for the homepage: keep this page's own heading and names. */
+.hero>.top{display:block;font-size:inherit;color:inherit}
+.hero.side{padding-top:20px}
+.hero.side h1{font-size:clamp(40px,4.4vw,64px)}
+.hero:not(.side)>.wrap{text-align:center}
+.hero:not(.side) :is(h1,.lede,.small){margin-inline:auto}
+.hero:not(.side) .ctas{justify-content:center}
+@media (max-width:640px){.hero:not(.side) h1 .hl{display:inline-block}}
+.lined .where{max-width:none;white-space:normal;padding:0;background:none;font-weight:400}
+.lined .where img{flex:none;width:22px;height:22px}
+.stage{max-width:1360px;margin-inline:auto;padding:14px 24px 8px;border-radius:28px;background:var(--k-violet);color:#fff}
+.stage .note{padding:12px 0 10px;text-align:center;font-size:14px}
+.desk{--muted:#5B5868;margin-top:12px;border-radius:16px;background:#fff;color:var(--k-ink);overflow:hidden}
+.desk .btn{background:var(--k-violet);color:#fff}
+@media (max-width:1400px){.stage{margin-inline:20px}}
+@media (max-width:920px){.hero .story{margin-inline:8px;padding:8px 8px 4px;border-radius:20px}.hero.side h1{font-size:clamp(38px,10.6vw,56px)}}
+.stage>p.note{color:#fff}
+/* The page follows the trade picked at the top: a line in each list for every trade. */
+.hero:has(.picks label:nth-of-type(5) :checked) .job:nth-of-type(5),
+.hero:has(.picks label:nth-of-type(6) :checked) .job:nth-of-type(6),
+.hero:has(.picks label:nth-of-type(7) :checked) .job:nth-of-type(7),
+.hero:has(.picks label:nth-of-type(8) :checked) .job:nth-of-type(8),
+.hero:has(.picks label:nth-of-type(9) :checked) .job:nth-of-type(9),
+.hero:has(.picks label:nth-of-type(10) :checked) .job:nth-of-type(10),
+.hero:has(.picks label:nth-of-type(11) :checked) .job:nth-of-type(11){display:grid}
+.for{display:none}
+body:has(.picks label:nth-of-type(1) :checked) .for:nth-child(1),
+body:has(.picks label:nth-of-type(2) :checked) .for:nth-child(2),
+body:has(.picks label:nth-of-type(3) :checked) .for:nth-child(3),
+body:has(.picks label:nth-of-type(4) :checked) .for:nth-child(4),
+body:has(.picks label:nth-of-type(5) :checked) .for:nth-child(5),
+body:has(.picks label:nth-of-type(6) :checked) .for:nth-child(6),
+body:has(.picks label:nth-of-type(7) :checked) .for:nth-child(7),
+body:has(.picks label:nth-of-type(8) :checked) .for:nth-child(8),
+body:has(.picks label:nth-of-type(9) :checked) .for:nth-child(9),
+body:has(.picks label:nth-of-type(10) :checked) .for:nth-child(10),
+body:has(.picks label:nth-of-type(11) :checked) .for:nth-child(11){display:block}
+@supports not selector(:has(*)){.for:first-child{display:block}}
+.listed .picks{justify-content:start;margin:0 0 14px}
+.listed .picks span{min-height:38px;padding:0 11px;font-size:14px;color:var(--k-ink)}
+.listed .picks label:hover span{background:var(--lilac)}
+.listed .picks label :checked+span{background:var(--k-butter)}
+.listed:not(:has(#put:not([hidden]))) .picks{display:none}
+@media (max-width:640px){.trio li{display:grid;grid-template-columns:112px minmax(0,1fr);gap:0 14px;align-items:center}.trio .photo{width:112px;height:96px;object-fit:cover}}
+/* One row that scrolls on a phone, with the last name cut off to show there are more. */
+@media (max-width:640px){.picks{min-width:0;flex-wrap:nowrap!important;justify-content:start!important;overflow-x:auto;scrollbar-width:none;margin-inline:-4px;padding:4px}.picks label{flex:none}}
+/* The first screen on a phone: a post to look at, then the button and its price, with nothing over them. */
+.peek{display:none}
+@media (max-width:640px){
+.peek{display:block;margin-top:14px;padding:8px 12px 8px 8px;border-radius:16px;background:#fff;color:var(--k-ink);text-align:left}
+.peek p{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:center;font-size:14px;line-height:1.4}
+.peek p>img{width:88px;height:88px;border-radius:10px;object-fit:cover}
+.peek b{display:flex;align-items:center;gap:4px;margin-bottom:2px;font-weight:400;color:#5B5868}
+.peek b img{width:16px;height:16px;border-radius:4px}
+.hero .lede{margin-top:14px;font-size:17px}
+.hero .ctas{margin-top:16px}
+.hero .small{margin-top:8px}
+.hero:not(.side){padding-top:16px}
+.hero:not(.side) h1{margin-top:0}
+.support{display:none}
+}

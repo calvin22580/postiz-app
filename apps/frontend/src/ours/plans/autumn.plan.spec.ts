@@ -88,6 +88,21 @@ describe('Autumn plan screen', () => {
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"GB","dates":"20/12/2026"}' });
   });
 
+  // OURS (2026-12-28)
+  it.each([
+    [true, 'turn photos of your work into posts, or write your own, with up to 5 connected channels.'],
+    [false, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+    [undefined, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+  ])('says what the plan does, with photos into posts %s', async (photoPosts, words) => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`No planStandard lets you ${words}`);
+    cleanup();
+    request.mockResolvedValueOnce(reply(plan({ photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`Standard, free trial${words[0].toUpperCase()}${words.slice(1)}`);
+  });
+
   it('names the saved card the trial will charge', async () => {
     request.mockResolvedValueOnce(reply(plan({
       ...none, trialOffer: 14, paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' },
@@ -290,6 +305,25 @@ describe('Autumn plan screen', () => {
     expect(text(await screen.findByTestId('plan-start'))).toBe('Pay £29 a month with your saved payment method');
   });
 
+  // OURS (2026-12-28): a screen reader only reads out changes in a region that was there before
+  it('reads out what cancelling and keeping the plan did', async () => {
+    const active = { status: 'active', trialEndsAt: null, periodEnd: '2027-01-19' } as const;
+    request.mockResolvedValueOnce(reply(plan(active)));
+    mount();
+    const state = await screen.findByTestId('plan-state');
+    expect(state.getAttribute('role')).toBe('status');
+    confirm.mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan({ ...active, status: 'canceling', ending: true })));
+    fireEvent.click(screen.getByTestId('plan-cancel'));
+    const keep = await screen.findByTestId('plan-resume');
+    expect(screen.getByTestId('plan-state')).toBe(state);
+    expect(text(state)).toContain('Standard ends on 19/01/2027 and you won’t be charged again.');
+    request.mockResolvedValueOnce(reply(plan(active)));
+    fireEvent.click(keep);
+    expect(await screen.findByTestId('plan-cancel')).toBeTruthy();
+    expect(text(state)).toContain('Renews on 19/01/2027 at £29 a month');
+  });
+
   it('lets an unpaid plan update its card or cancel, and says the last payment may still be taken', async () => {
     const unpaid = { status: 'past_due', trialEndsAt: null, periodEnd: '2027-01-19' } as const;
     request.mockResolvedValueOnce(reply(plan(unpaid)));
@@ -349,6 +383,75 @@ describe('Autumn plan screen', () => {
     expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
     expect(text(screen.getByTestId('plan-trial-offer'))).toBe('Try Standard free for 14 days. ');
     expect(screen.queryByTestId('plan-start')).toBeNull();
+  });
+
+  // OURS (2026-12-28)
+  it('reads the plan again when the answer is lost, and only says nothing when what was asked for happened', async () => {
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    const broken = () => Promise.resolve(reply({ message: 'Billing could not be reached. Please try again shortly.' }, 503));
+    const tryAgain = 'We couldn’t update your plan. Please try again.';
+    for (const [fails, words] of [[lost, tryAgain], [broken, 'Billing could not be reached. Please try again shortly.']] as const) {
+      for (const [now, through] of [
+        [{ status: 'canceling', ending: true }, true], [{}, false],
+        // changed, but not cancelled: the trial has just turned paid
+        [{ status: 'active', trialEndsAt: null }, false],
+      ] as const) {
+        request.mockReset();
+        confirm.mockReset().mockResolvedValueOnce(true);
+        request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(fails).mockResolvedValueOnce(reply(plan(now)));
+        mount();
+        fireEvent.click(await screen.findByTestId('plan-cancel'));
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+        expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription');
+        if (through) {
+          expect(await screen.findByTestId('plan-canceling')).toBeTruthy();
+          expect(screen.queryByTestId('plan-action-message')).toBeNull();
+        } else {
+          expect(text(await screen.findByTestId('plan-action-message'))).toBe(words);
+          expect(screen.getByTestId('plan-current-name').dataset.status).toBe('status' in now ? now.status : 'trialing');
+          expect(screen.getByTestId('plan-cancel').hasAttribute('disabled')).toBe(false);
+        }
+        cleanup();
+      }
+    }
+    // offline for that read too: the plan stays on the page, with the message
+    request.mockReset();
+    confirm.mockReset().mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(lost).mockImplementationOnce(lost);
+    render(createElement(SWRConfig, { value: { provider: () => new Map(), dedupingInterval: 0 } }, createElement(PlanPage)));
+    fireEvent.click(await screen.findByTestId('plan-cancel'));
+    expect(text(await screen.findByTestId('plan-action-message'))).toBe(tryAgain);
+    expect(screen.queryByTestId('plan-error')).toBeNull();
+    // back online, it turns out to have gone through
+    request.mockResolvedValue(reply(plan({ status: 'canceling', ending: true })));
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByTestId('plan-canceling')).toBeTruthy();
+    expect(screen.queryByTestId('plan-action-message')).toBeNull();
+  });
+
+  it('says a refund or a new plan went through only when it is the one asked for', async () => {
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    const paid = { status: 'active', trialEndsAt: null, refundUntil: '2027-01-02', refundMinor: 2900 } as const;
+    const pro = { id: 'pro_month', name: 'Pro', interval: 'month', minor: 4900, channels: 30, agreement: plan().agreement } as never;
+    for (const [before, button, now, through] of [
+      [paid, 'plan-refund-cancel', { status: 'canceling', ending: true, over: true, refundBy: '2027-01-03' }, true],
+      // it had ended by then, with no request recorded
+      [paid, 'plan-refund-cancel', { status: 'none' }, false],
+      [{ ...none, offers: [pro] }, 'plan-start', { planId: 'pro_month', planName: 'Pro' }, true],
+      // somebody else in the team started another one
+      [{ ...none, offers: [pro] }, 'plan-start', {}, false],
+    ] as const) {
+      request.mockReset();
+      confirm.mockReset().mockResolvedValueOnce(true);
+      request.mockResolvedValueOnce(reply(plan(before))).mockImplementationOnce(lost).mockResolvedValueOnce(reply(plan(now)));
+      mount();
+      fireEvent.click(await screen.findByTestId(button));
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(screen.getByTestId('plan-current-name').dataset.status).toBe('status' in now ? now.status : 'trialing'));
+      if (through) expect(screen.queryByTestId('plan-action-message')).toBeNull();
+      else expect(text(await screen.findByTestId('plan-action-message'))).toBe('We couldn’t update your plan. Please try again.');
+      cleanup();
+    }
   });
 
   it('never follows a page that isn’t Stripe’s', async () => {
@@ -591,6 +694,23 @@ describe('Autumn plan screen', () => {
       method: 'POST', body: '{"plan":"pro_month","paysWith":"card:visa:4242","today":1334,"on":"2027-01-10"}' });
     // closed again, with nothing chosen
     expect(screen.queryByTestId('plan-offers')).toBeNull();
+  });
+
+  // OURS (2026-12-28)
+  it('says a move failed also when billing can’t be reached and the offers have gone', async () => {
+    for (const [now, through] of [[{ current: false }, false], [{ planId: 'pro_month', planName: 'Pro' }, true]] as const) {
+      request.mockReset().mockResolvedValueOnce(reply(plan(paying))).mockResolvedValueOnce(reply(quote()));
+      mount();
+      fireEvent.click(await screen.findByTestId('plan-change-open'));
+      fireEvent.click(screen.getByTestId('plan-offer-pro_month'));
+      request.mockResolvedValueOnce(reply({ message: 'Billing could not be reached. Please try again shortly.' }, 503))
+        .mockResolvedValueOnce(reply(plan({ ...paying, ...now })));
+      fireEvent.click(await screen.findByTestId('plan-move-confirm'));
+      if (through) await waitFor(() => expect(text(screen.getByTestId('plan-current-name'))).toBe('Pro'));
+      else expect(text(await screen.findByTestId('plan-action-message'))).toBe('Billing could not be reached. Please try again shortly.');
+      expect(!!screen.queryByTestId('plan-action-message')).toBe(!through);
+      cleanup();
+    }
   });
 
   it('shows why a move is refused, and gives no button for it', async () => {

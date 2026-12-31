@@ -78,8 +78,13 @@ const compare = (opened: Opened[], written: Written[], date: string, savedAs: Sa
         pictured: inline(post.value) && !inline(was.posts),
         // a repeating post opens on one of its dates, not the one it began on
         moved: !first.intervalInDays && !kept && minute(post.date || date) !== time,
-        // one that already went out, or failed, has nothing left to match
-        waits: first.state === 'DRAFT' || (first.state === 'QUEUE' && dayjs.utc(first.publishDate).isAfter(dayjs())),
+        // one that already went out, or failed, has nothing left to match,
+        // unless it went out and repeats: then the next one goes out with
+        // these words (a failed one has stopped)
+        waits:
+          first.state === 'DRAFT' ||
+          (first.state === 'QUEUE' && dayjs.utc(first.publishDate).isAfter(dayjs())) ||
+          (first.state === 'PUBLISHED' && !!first.intervalInDays),
       },
     ];
   });

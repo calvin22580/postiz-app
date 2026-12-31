@@ -488,7 +488,7 @@ const makeService = (over: { photos?: any[] } = {}) => {
       if (!file) throw new Error('missing');
       return file;
     }),
-    remove: vi.fn(async (path: string | null) => {
+    remove: vi.fn(async (_org: string, path: string | null) => {
       if (path) files.delete(path);
     }),
   };
@@ -1245,5 +1245,6 @@ describe('erasing an organisation', () => {
     expect(await repo.storedFiles('org-1')).toEqual(['https://r2/a.jpeg', 'https://r2/b.jpeg']);
     await repo.eraseOrganisation('org-1');
     expect(deleted).toContain('oursPhoto');
+    expect(deleted).toContain('oursPhotoBatch');
   });
 });

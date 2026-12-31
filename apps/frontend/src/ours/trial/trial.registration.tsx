@@ -21,6 +21,9 @@ import { takeTrialReturn, keepTrialReturn, useAuthReturnLink } from '../sign-in/
 import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { agreedClick } from '@gitroom/frontend/ours/analytics/consent';
+import { recordStep } from '@gitroom/frontend/ours/analytics/posthog';
+import { forgetClick } from '@gitroom/helpers/ours/cookie.choice';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -51,7 +54,7 @@ async function postTrial<T>(
   path: '/auth/trial' | '/auth/trial/complete' | '/auth/login',
   payload:
     | TrialStartPayload
-    | (TrialCompleteFormValues & { from?: string })
+    | (TrialCompleteFormValues & { from?: string; adClick?: string })
     | { email: string; password: string; provider: 'LOCAL'; providerToken: '' },
   classify: (response: Response) => Promise<T>
 ): Promise<T> {
@@ -114,11 +117,13 @@ const serverSnapshot = () => false;
 // closedInEurope (2026-12-24): the plan can't be bought there, said before an
 // account is made rather than after.
 // plan (2026-12-27): the plan whose button they pressed, if any. The plan page opens on it.
-export function TrialRegistration({ takesCard = false, closedInEurope = false, source, plan }: {
+// photoPosts (2026-12-28): photos can be turned into posts, so say it here too.
+export function TrialRegistration({ takesCard = false, closedInEurope = false, source, plan, photoPosts = false }: {
   takesCard?: boolean;
   closedInEurope?: boolean;
   source?: string;
   plan?: { id: string; name: string; interval: 'month' | 'year' };
+  photoPosts?: boolean;
 }) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
@@ -306,6 +311,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
       }
 
       if (outcome.kind === 'sent') {
+        recordStep('sign_up_code_sent');
         enterCode(payload.email);
         return;
       }
@@ -434,10 +440,12 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
     try {
       clearPrivacyStorage();
 
+      const adClick = agreedClick();
       const outcome = await postTrial(
         fetch,
         '/auth/trial/complete',
-        source ? { ...validation.payload, from: source } : validation.payload,
+        // OURS (2026-12-28): the advert they clicked, only if they said yes to it
+        { ...validation.payload, ...(source && { from: source }), ...(adClick && { adClick }) },
         classifyTrialCompleteResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
@@ -445,6 +453,8 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
       }
 
       if (outcome.kind === 'created') {
+        recordStep('sign_up_completed');
+        forgetClick();
         clearPrivacyStorage();
         if (takesCard && (await signIn(requestedEmail, password))) {
           leaving = true;
@@ -882,7 +892,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
           Start your free trial
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
-          Plan your own posts in {brand.name} Calendar and schedule them on
+          {photoPosts ? 'Turn photos of your work into posts, or write your own,' : `Plan your own posts in ${brand.name} Calendar`} and schedule them on
           supported accounts you connect.{' '}
           Request an 8-digit code by email to get started.
         </p>

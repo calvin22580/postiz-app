@@ -37,6 +37,15 @@ export function unpublishedNotice(subject: string, message: string, draft: boole
   return { subject: subject.replace(PUBLISHED, saved), message: message.replace(PUBLISHED, saved) };
 }
 
+// OURS (2026-12-27): the bell shows only the message, and "Content flagged"
+// alone doesn't say that the post isn't out, or where to look. What the owner
+// can do depends on the reason, so the message itself says that.
+export function nextStep(subject: string, message: string) {
+  if (!/^Your post didn’t go out on /.test(subject)) return message;
+  return `${message.endsWith('”') ? message : sentence(message)} ${sentence(subject.replace('Your post', 'It'))}${
+    process.env.FRONTEND_URL && !message.split(' The post: “')[0].includes('in the calendar') ? ` See it in your calendar: ${process.env.FRONTEND_URL}/launches` : ''}`;
+}
+
 // The workflows don't pass the post, but their run is named after it.
 export async function runNotice(db: PrismaClient, organizationId: string, subject: string, message: string, type: string) {
   const notice = deliveryNotice(subject, message, type);
@@ -52,7 +61,7 @@ export async function runNotice(db: PrismaClient, organizationId: string, subjec
       const chosen = site?.read(JSON.parse(post.settings || '{}'));
       return chosen && !chosen.live ? unpublishedNotice(subject, message, chosen.draft) : notice;
     }
-    return post ? { ...notice, message: nameThePost(notice.message, post.content) } : notice;
+    return post ? { ...notice, message: nextStep(notice.subject, nameThePost(notice.message, post.content)) } : notice;
   } catch {
     return notice;
   }

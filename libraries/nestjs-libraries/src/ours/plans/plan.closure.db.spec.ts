@@ -191,6 +191,8 @@ describe.skipIf(!onThisMachine(url))('account closure and payment pages on Postg
       await main.db.oursCheckoutReservation.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursPlanSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.userOrganization.deleteMany({ where: { organizationId: { in: orgs } } });
+      await main.db.oursFileRemoval.deleteMany({ where: { organizationId: { in: orgs } } });
+      await main.db.integration.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.organization.deleteMany({ where: { id: { in: orgs } } });
       await main.db.user.deleteMany({ where: { id: { in: people } } });
     }
@@ -709,6 +711,38 @@ describe.skipIf(!onThisMachine(url))('account closure and payment pages on Postg
     expect(await row(a)).toMatchObject({ closedAt: null });
     expect(await owners(shared)).toEqual(expect.arrayContaining([OWNER, other]));
     expect(await main.repo.openCheckout(a, 'stripe')).toEqual(expect.any(String));
+  });
+
+  // upstream clears the pictures' links next, so this is the last chance
+  it('lists the stored channel pictures of the businesses that close, and of no other', async () => {
+    const site = process.env.FRONTEND_URL;
+    process.env.FRONTEND_URL = 'http://localhost:4200';
+    const other = await person();
+    const [a, b, shared] = [await newOrg(), await newOrg(), await newOrg(other)];
+    const picture = (org: string, name = org) => `http://localhost:4200/uploads/${name}.png`;
+    const channel = (organizationId: string, link: string | null) =>
+      main.db.integration.create({
+        data: { internalId: randomUUID(), organizationId, name: 'Page', providerIdentifier: 'sandbox', type: 'social', token: 'x', picture: link },
+      });
+    for (const org of [a, b, shared]) await channel(org, picture(org));
+    // two channels of one login, one without a picture, one on the platform's own
+    // site, and an address too long to list, which must not stop the closure
+    const long = picture(a, Array.from({ length: 100 }, () => randomUUID()).join(''));
+    for (const link of [picture(a), null, `https://platform.example.test/uploads/${a}-theirs.png`, long]) await channel(a, link);
+    const listed = async () =>
+      (await main.db.oursFileRemoval.findMany({ where: { organizationId: { in: [a, b, shared] } } })).map((file) => file.path).sort();
+    try {
+      await Promise.all([a, b, shared].map((id) => main.plans.current(id)));
+      const page = await openPage(main, b);
+      await expect(main.closeAs(OWNER, [a, b, shared], [a, b])).rejects.toMatchObject(blockedBy('pending'));
+      expect(await listed()).toEqual([]);
+      await main.db.oursCheckoutReservation.updateMany({ where: { organizationId: b, sessionDigest: digest(page) }, data: { settledAt: new Date() } });
+      await main.closeAs(OWNER, [a, b, shared], [a, b]);
+      expect(await listed()).toEqual([picture(a), picture(b)].sort());
+    } finally {
+      process.env.FRONTEND_URL = site;
+      if (site === undefined) delete process.env.FRONTEND_URL;
+    }
   });
 
   it('never lets two owners closing their accounts at once each leave the business to the other', async () => {

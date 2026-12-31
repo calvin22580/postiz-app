@@ -10,7 +10,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { setSent } from '@gitroom/frontend/ours/editor/kept.post';
-import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { nameApart, NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { holdUntilReloaded } from './calendar.hold';
 import { watchAnswer } from './calendar.answer';
@@ -32,7 +32,7 @@ type Batch = Parameters<typeof sendChannels>[2];
 // a reload, is not one (QA R16-003). Text, media and settings come from
 // readValues, compared by sameEdits, which leaves out settings that appear
 // only after Update, such as late-loading internal plugs.
-const launchControls = (state: ReturnType<typeof useLaunchStore.getState>) =>
+export const launchControls = (state: ReturnType<typeof useLaunchStore.getState>) =>
   JSON.stringify([state.date, state.channelDates, state.tags, state.repeater]);
 
 export function useCalendarSave(
@@ -140,10 +140,10 @@ export function useCalendarSave(
   }, [saving]);
 
   // Channels named as the channel picker labels them, so two channels called
-  // the same are told apart (QA R10-003).
+  // the same are told apart (QA R10-003), here also across platforms.
   const names = (ids: Iterable<string>) => Array.from(ids, id => {
     const channel = integrations.find(item => item.id === id);
-    return channel ? label(channel) : 'Unknown channel';
+    return channel ? nameApart(integrations.map(item => ({ ...item, name: label(item) })), { ...channel, name: label(channel) }) : 'Unknown channel';
   }).join(', ');
   const describe = (id: string, type: Action) => names([id]) + ' (' + actions[type] + ')';
   const warn = (message: string, described: readonly string[] = []) => {

@@ -7,8 +7,13 @@ import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { missingFields, starterContent, starterLines, STARTERS } from './first.week.content';
+import { CHANNEL_NEEDS, missingFields, starterContent, starterLines, STARTERS } from './first.week.content';
+import { FacebookProvider } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
+import { InstagramProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.provider';
 import { FirstWeekPage } from './first.week.page';
+import { tradeStarter, withoutUnfinished } from './trade.posts';
+import trades from './trade.posts.json';
+import { PhotosFirst } from './first.week.photos';
 import { FirstWeekPrompt } from './first.week.prompt';
 import { Help, HELP_PAGES, HelpKey } from './help.pages';
 import { rememberConnect, useFirstWeekArrival } from './first.week.return';
@@ -74,6 +79,60 @@ describe('starter posts', () => {
   it('escapes what the owner typed for the editor', () => {
     expect(starterContent(hello, { name: 'A & B <img src=x onerror=alert(1)>', what: 'x', where: 'y' }))
       .toContain('<p>Hello from A &amp; B &lt;img src=x onerror=alert(1)&gt;.</p>');
+  });
+});
+
+describe('posts for a line of work', () => {
+  const trade = { slug: 'pubs', name: 'Pubs', group: 'Food', posts: [] };
+  const special = tradeStarter(trade, [
+    'Special', 'This week’s special is [dish]. It’s on from [day] to [day]. [How to book]. See you soon!', 'The dish', 'Tuesday', 'Prices',
+  ]);
+  const values = { 'gap-0': 'pie & mash', 'gap-1': 'Friday', 'gap-2': 'Sunday', 'gap-3': 'Call us!' };
+  it('asks for each gap where it stands, a repeated one twice', () => {
+    expect(special.fields.map(({ label }) => label)).toEqual(['dish', 'day', 'day', 'How to book']);
+    expect(special.sentences).toHaveLength(4);
+    expect(missingFields(special, { 'gap-1': 'Friday' })).toEqual(['gap-0', 'gap-2', 'gap-3']);
+    expect(starterLines(special, values)).toEqual([
+      'This week’s special is pie & mash. It’s on from Friday to Sunday. Call us! See you soon!',
+    ]);
+  });
+  it('can leave out the sentences with a gap left', () => {
+    const missing = missingFields(special, { 'gap-0': 'pie', 'gap-1': 'Friday' });
+    const shorter = withoutUnfinished(special, missing)!;
+    expect(missingFields(shorter, { 'gap-0': 'pie' })).toEqual([]);
+    expect(starterContent(shorter, { 'gap-0': 'pie' })).toBe('<p>This week’s special is pie. See you soon!</p>');
+    const only = tradeStarter(trade, ['Hours', 'We’re open on [day].', '', '', '']);
+    expect(withoutUnfinished(only, ['gap-0'])).toBeNull();
+  });
+  it('never opens the editor with a bracket or an odd full stop', () => {
+    for (const t of trades) for (const post of t.posts) for (const words of ['Ours!', 'Is it?', 'It is.', 'ours']) {
+      const starter = tradeStarter(t, post);
+      expect(starter.fields.length, post[0]).toBeGreaterThan(0);
+      const [text] = starterLines(starter, Object.fromEntries(starter.fields.map(({ key }) => [key, words])));
+      expect(text, post[0]).not.toMatch(/[[\]…]|[!?.]\.|\?\?|undefined/);
+    }
+  });
+});
+
+describe('sending photos instead of writing', () => {
+  const channel = { id: 'page', name: 'Brook Lane Bakery', identifier: 'facebook', why: null as string | null };
+  const shown = async (photos: object) => {
+    request.mockImplementation(async () => Response.json(photos));
+    render(createElement(PhotosFirst), { wrapper });
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/ours/photo-posts'));
+    await new Promise((resolve) => setTimeout(resolve));
+    return screen.queryByTestId('first-week-photos');
+  };
+  it('is offered with a channel that can take the posts', async () => {
+    const offer = await shown({ on: true, organizationId: 'org-1', channels: [{ ...channel, why: 'Connect it again.' }, channel], batches: [] });
+    expect(offer?.textContent).toBe('Send your photos and we write the posts.');
+    expect(screen.getByRole('link', { name: 'Send your photos' }).getAttribute('href')).toBe('/photo-posts');
+  });
+  it('is left out while it is off, or no channel can take them', async () => {
+    expect(await shown({ on: false })).toBeNull();
+    cleanup();
+    request.mockClear();
+    expect(await shown({ on: true, organizationId: 'org-1', channels: [{ ...channel, why: 'Connect it again.' }], batches: [] })).toBeNull();
   });
 });
 
@@ -172,6 +231,40 @@ describe('on every other screen', () => {
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId('first-week-prompt')).toBeNull();
   });
+  it('waits for the free trial to start', async () => {
+    const steps = { trial: false, channel: false, post: false, published: false, week: false };
+    request.mockImplementation(async () => Response.json(overview({ plan: 'none', steps })));
+    show();
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByTestId('first-week-prompt')).toBeNull();
+    cleanup();
+    // a trial that ended, or a payment that failed, still has a week to finish
+    for (const plan of ['over', 'unpaid']) {
+      request.mockImplementation(async () => Response.json(overview({ plan, steps })));
+      show();
+      expect(await screen.findByTestId('first-week-prompt')).toBeTruthy();
+      cleanup();
+    }
+  });
+  it('shows on the next screen after the free trial has started', async () => {
+    state.path = '/plan';
+    const steps = { trial: false, channel: false, post: false, published: false, week: false };
+    request.mockImplementation(async () => Response.json(overview({ plan: 'none', steps })));
+    const { rerender } = show();
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(request).toHaveBeenCalledTimes(1);
+    request.mockImplementation(async () => Response.json(overview({ plan: 'on', steps: { ...steps, trial: true } })));
+    state.path = '/media';
+    rerender(createElement(FirstWeekPrompt));
+    expect((await screen.findByTestId('first-week-prompt')).textContent).toBe('Continue your first week (1 of 5 done)');
+    // nothing more to look for once it has
+    state.path = '/settings';
+    rerender(createElement(FirstWeekPrompt));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
   it('shows nothing about another business', async () => {
     request.mockImplementation(async () => Response.json(overview({ organizationId: 'org-2' })));
     show();
@@ -195,8 +288,8 @@ describe('on every other screen', () => {
       cleanup();
     }
   });
-  it('does not ask over the plan screen', async () => {
-    state.path = '/plan';
+  it.each(['/plan', '/settings'])('does not ask over %s', async (path) => {
+    state.path = path;
     const question = { key: 'stay', title: 'Why did you stay?', choices: [], noteLength: 500 };
     request.mockImplementation(async () => Response.json(overview({ question })));
     show();
@@ -302,6 +395,15 @@ describe('help with the trial, refunds and deleting an account', () => {
     expect(cancel).toContain('each time you pay for a year');
     expect(cancel).toContain('If you pay by the month, you can also ask for a refund within 120 days');
     expect(cancel).toContain('We’ll put you back on the plan you had and refund what you paid to move');
+  });
+  // the First week step, both help pages and what the app really asks Facebook for
+  it('says what Facebook is asked for, and covers every permission', async () => {
+    for (const [page, provider] of [['facebook', new FacebookProvider()], ['instagram', new InstagramProvider()]] as const) {
+      expect(CHANNEL_NEEDS[page].allows?.join(' ')).toContain('We never see it.');
+      expect(read(page)).toContain('What Facebook asks you to allow, and why');
+      // a new one needs a line on the pages first
+      expect(provider.scopes.filter((scope) => !/^(pages_show_list|business_management|pages_manage_posts|pages_manage_engagement|pages_read_engagement|read_insights|instagram_basic|instagram_content_publish|instagram_manage_comments|instagram_manage_insights)$/.test(scope))).toEqual([]);
+    }
   });
   // the price and the dates are on Plan and usage, which knows them
   it('says no price, and its links between pages work', () => {

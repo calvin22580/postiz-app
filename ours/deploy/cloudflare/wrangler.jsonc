@@ -88,6 +88,10 @@
     // OURS (2026-12-24): keeps which campaign a sign-up came from
     // (ours/docs/signup-source.md).
     "OURS_SIGNUP_SOURCE": "true",
+    // OURS (2026-12-27): many posts at once: a line above the calendar opens
+    // /many-posts (ours/README.md, "Many posts at once"). To switch it off, take
+    // this line out and deploy: posts already scheduled stay in the calendar.
+    "OURS_MANY_POSTS": "true",
     // OURS (2026-12-19): Standard in each customer's currency (29 GBP, EUR or
     // USD, from the Stripe price's currency options). Roll forward only: to
     // stop offering GBP or EUR set "usd", never remove this line once anyone
@@ -115,6 +119,11 @@
     // (Calvin's go), with the privacy wording from PR 73. See ours/README.md
     // "Brand memory (E4)".
     "OURS_BRAND_MEMORY": "true",
+    // Photos to posts: the owner drops in photos, one press writes and
+    // schedules a post for each. Needs ANTHROPIC_API_KEY on the Worker and
+    // PHOTO_POSTS_CONFIRMED=true on the deploy command. Switching on, the check
+    // on release day and going back: ours/docs/photo-posts.md.
+    "OURS_PHOTO_POSTS": "true",
     // App emails (password resets, activation, notifications) go through
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
@@ -133,7 +142,9 @@
     // Who hears about an outage, late posts or failed posts. Unset: nobody.
     "OURS_ALERT_EMAIL": "support@kanosena.com",
     // Demo environment for platform app reviews: the Sandbox channel is on and
-    // always labelled.
+    // always labelled. Since 30/12/2026 it is also in HIDDEN_PROVIDERS below, so
+    // Add Channel offers no test channel to a real business. Workspaces that
+    // already have one keep it, and it works as before.
     "SANDBOX_CHANNEL_ENABLED": "true",
     // X charges per API call (pay-per-use, 11/12/2026). This switches off X
     // statistics and upstream's two X "plugs" (auto repost / auto reply when
@@ -172,8 +183,7 @@
     // (openid/profile) can't work: we offer LinkedIn Page only. See
     // ours/docs/platform-review/linkedin.md.
     // Everything else we don't offer (and have no developer app for) is hidden
-    // too, so the add-channel list shows only Facebook Page, Instagram,
-    // LinkedIn Page and the labelled Sandbox (20/11/2026).
+    // too (20/11/2026), and so is the Sandbox (30/12/2026).
     // youtube and pinterest are ready in code and wired for deploy
     // (09/12/2026). Take each out of this list only with Calvin's go, after
     // its review passes and its legal page wording is live. Order and steps:
@@ -215,7 +225,7 @@
     // approval / the Slack Marketplace first. medium, skool, nostr, lemmy,
     // wrapcast, vk, moltbook and hashnode stay hidden: they can't work or
     // aren't safe for customers (reasons in more-platforms.md).
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,lemmy,wrapcast,nostr,vk,medium,devto,hashnode,moltbook,whop,skool,mewe"
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,lemmy,wrapcast,nostr,vk,medium,devto,hashnode,moltbook,whop,skool,mewe,sandbox"
   },
   "secrets": {
     "required": [

@@ -4,9 +4,10 @@
 // files our own storage holds, the same way upstream's LocalStorage resolves
 // a path when it removes a file.
 import { Injectable, Logger } from '@nestjs/common';
-import { readFile } from 'fs/promises';
+import { readFile, stat } from 'fs/promises';
 import { resolve, sep } from 'path';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
+import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 
 // larger than any photo we store (a 2048 px JPEG, or a 4K touch-up)
 const MAX_READ_BYTES = 40 * 1024 * 1024;
@@ -15,6 +16,8 @@ const MAX_READ_BYTES = 40 * 1024 * 1024;
 export class PhotoStorage {
   private _logger = new Logger(PhotoStorage.name);
   private _storage = UploadFactory.createStorage();
+
+  constructor(private _erasureService: ErasureService) {}
 
   // a public path, as uploadSimple returns it
   store(jpeg: Buffer) {
@@ -32,26 +35,43 @@ export class PhotoStorage {
       if (!localPath.startsWith(base + sep)) {
         throw new Error('unsafe file path');
       }
+      if ((await stat(localPath)).size > MAX_READ_BYTES) {
+        throw new Error('stored file too large');
+      }
       return readFile(localPath);
     }
     const res = await fetch(path, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) {
       throw new Error(`storage answered ${res.status}`);
     }
-    const body = Buffer.from(await res.arrayBuffer());
-    if (body.length > MAX_READ_BYTES) {
+    // stopped as soon as it is too large, before it fills the memory
+    const chunks: Uint8Array[] = [];
+    let size = Number(res.headers.get('content-length') || 0);
+    if (size <= MAX_READ_BYTES) {
+      size = 0;
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        size += chunk.length;
+        if (size > MAX_READ_BYTES) break;
+        chunks.push(chunk);
+      }
+    }
+    if (size > MAX_READ_BYTES) {
+      await res.body?.cancel().catch(() => undefined);
       throw new Error('stored file too large');
     }
-    return body;
+    return Buffer.concat(chunks);
   }
 
-  // Never throws: a file that can't be removed is logged, not shown.
-  async remove(path: string | null | undefined) {
+  // Never throws: a file that can't be removed is logged, not shown, and the
+  // erasure sweep tries it again.
+  async remove(orgId: string, path: string | null | undefined) {
     if (!path) return;
     try {
-      await this._storage.removeFile(path);
+      if (!(await this._erasureService.removeFile(orgId, path, this._storage))) {
+        this._logger.warn(`Could not remove stored photo ${path.split('/').pop()} for org=${orgId}, trying again later`);
+      }
     } catch (e) {
-      this._logger.warn(`Could not remove stored photo ${path.split('/').pop()}: ${(e as Error)?.message}`);
+      this._logger.error(`Could not remove stored photo ${path.split('/').pop()} for org=${orgId}: ${(e as Error)?.message}`);
     }
   }
 }

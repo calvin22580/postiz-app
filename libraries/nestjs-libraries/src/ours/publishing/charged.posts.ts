@@ -37,10 +37,13 @@ export const monthShort = (
     `${replies ? 'Use fewer replies, choose' : 'Choose'} a date in ${month.add(1, 'month').format('MMMM')}, or leave ${name} out.`;
 };
 
-// The first date fits, and a later month has no room for the repeats.
+// The first date fits, and a later month has no room for the repeats. That can
+// be years away, so a month that isn't one of the next eleven has its year.
 export const repeatShort = (identifier: string, monthly: number, period: string, needs: number, left: number) => {
   const name = platformName(identifier);
-  return `Repeating this needs ${needs} ${name} post${needs === 1 ? '' : 's'} in ${dayjs.utc(`${period}-01`).format('MMMM')}, ` +
+  const month = dayjs.utc(`${period}-01`);
+  const far = month.isAfter(dayjs.utc().add(11, 'month'));
+  return `Repeating this needs ${needs} ${name} post${needs === 1 ? '' : 's'} in ${month.format(far ? 'MMMM YYYY' : 'MMMM')}, ` +
     `and you have ${Math.max(0, left)} of your ${monthly} left. Repeat it less often, post it just once, or leave ${name} out.`;
 };
 

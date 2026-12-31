@@ -2,7 +2,7 @@
 // OURS (2026-12-22): the guided first week on every other screen: a quiet line
 // in the footer while it is under way, and one of the two short questions when
 // it is time to ask. Rendered by OursFooter; nothing for anyone it isn't for.
-import { FC, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { usePathname } from 'next/navigation';
@@ -85,12 +85,21 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
 
 export const FirstWeekPrompt: FC = () => {
   const path = usePathname();
-  const { data } = useFirstWeek();
+  const { data, mutate } = useFirstWeek();
+  // the trial starts on the plan screen, so look again on the way out of it
+  const waiting = !!data?.on && data.active && data.plan === 'none';
+  const from = useRef(path);
+  useEffect(() => {
+    if (from.current === path) return;
+    from.current = path;
+    if (waiting) void mutate();
+  }, [path, waiting, mutate]);
   if (!data?.on) return null;
   const done = Object.values(data.steps).filter(Boolean).length;
   return (
     <>
-      {data.active && path !== '/first-week' && (
+      {/* OURS (2026-12-28): nothing to continue before the free trial has started; the menu has the guide */}
+      {data.active && data.plan !== 'none' && path !== '/first-week' && (
         <Link
           href="/first-week" data-testid="first-week-prompt"
           className={clsx('me-auto mobile:basis-full rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
@@ -98,8 +107,8 @@ export const FirstWeekPrompt: FC = () => {
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>
       )}
-      {/* not over the plan screen, where they may be deciding */}
-      {data.question && path !== '/plan' && <Question key={data.question.key} question={data.question} />}
+      {/* not over the plan screen, where they may be deciding, or Settings: on a phone it covered Delete Account */}
+      {data.question && !['/plan', '/settings'].includes(path) && <Question key={data.question.key} question={data.question} />}
     </>
   );
 };

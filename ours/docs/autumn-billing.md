@@ -96,13 +96,21 @@ the daily check or the plan screen), the business is told once:
 | A free trial or plan ended | yes | yes, to the owner | not relied on |
 | Standard or its trial was cancelled, on the plan screen, on Stripe's page or after a refund or dispute: confirms it and gives the end date | yes | yes, to the owner | not relied on |
 | A cancelled plan was kept, on the plan screen or on Stripe's page: when the next payment is and how much | yes | yes, to the owner | not relied on |
-| A payment failed | yes | no | failed payment |
+| A payment failed | yes, once | yes, once, to the owner: how much, what is paused, how to carry on, and what cancelling does | failed payment, at each try, with a link to change the card |
+| Money was refunded, all of a payment or part of it | yes | yes, to the owner: how much, and when to expect it | not relied on |
 | A payment is coming up that needs a reminder ("Reminders", below) | no | yes, to the owner | not relied on |
 | A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
 | They moved to another plan, booked a move or took one back ("The bigger plans") | yes | yes, to the owner: what was paid, what is next and when | receipt, if paid |
 | A plan paid by the year renewed | yes | yes, to the owner: the notice of the new 14 days for a full refund | receipt |
 | The owner cancelled a plan whose first payment, or one for a year, hadn't gone through ("Cancelling a payment that didn't go through") | yes | yes, to the owner: when they cancelled, that the plan has ended and that nothing will be charged | not relied on |
 | The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
+
+The refund email goes when Stripe tells us the money has gone back (`reversals.ts`), whoever
+refunded it, and again, with how much more, when more of the same payment follows,
+also once the first one's entry in `ours_billing_review` is closed (it stays closed). The email about a
+failed payment isn't sent for a plan already cancelled, or when the payment has gone through by then. The notice of the 14 days says nothing about the payment
+beyond what comes back: the law wants it kept apart from other information, so Stripe's
+receipt is what says a payment was taken.
 
 Nothing is sent about a business that is closing or closed. A note or email that
 fails is logged ("Autumn notices: …") and isn't tried again, except a payment
@@ -408,8 +416,16 @@ once the plan reads as paid again:
   an hour apart. The owner is emailed when it is void, and nothing is promised before that.
 - If it was paid before it could be voided, it is treated as a full refund: a `refund-asked`
   entry with that invoice, and the owner is told the money comes back. The same goes for a
-  later invoice that is still paid after they cancelled, also after an ordinary full refund. One
+  later invoice that is still paid after they cancelled, also after an ordinary full refund: the
+  app keeps a note of each one that was unpaid when they did (`still-unpaid`). One
   that is refunded already isn't asked for again.
+- The owner is told once how it ended, also when the app restarts in between: a `to-tell` note
+  waits until then.
+- If the plan has gone in Stripe while its invoice can still be paid, a second
+  `cancelled-unpaid` entry (`still-unpaid`) asks a person to void it. The app doesn't look again.
+
+A move to another plan that is paid for after they asked for a full refund belongs to the plan they gave
+up: it goes back too, and that plan doesn't renew.
 
 Only invoices since this plan started count, never one from a plan they had before. A plan
 whose renewal a refund or dispute stopped isn't ended this way, also if that is closed later: the
@@ -422,12 +438,33 @@ The person who gets the email, that day if they can:
 2. Opens the invoice in the entry in Stripe (the entry holds the organisation id; with no
    invoice in it, look at the customer's newest one). It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
-3. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
+3. Takes back a move to another plan if one is still booked (the app does this too, but may not have
+   managed it yet), as in "Ending access by hand". Then ends the plan there: **Immediately**,
+   **No refund**. Until then the customer can't choose a plan again.
 4. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
    are any. Left open, a `refund` one would stop them changing a plan they buy later.
 
 A later month that is declined is different. Cancelling then stops the renewal, and
 Stripe may still take that month, as the terms, the screen and the email say.
+
+### A plan on a deleted account
+
+When a read finds a running plan on a business that has closed, the app adds one
+`closed-account` entry and emails it. The same day, a person:
+
+1. Opens the customer whose id is "Organisation" in the email in Autumn's dashboard, and
+   from there their Stripe customer. Checks when they paid against when the account was deleted.
+2. If Autumn lists a move to another plan as booked, takes it back first: uncancels the plan
+   there, as in "Ending access by hand", and checks the booked one is gone. Then ends the plan
+   in Stripe: **Immediately**, **No refund** (the next step does that).
+3. With Calvin's word, refunds in full what was paid after the account was deleted. An
+   invoice that is still unpaid is voided instead.
+4. Checks that Autumn lists no plan for them, running or booked (if it does, asks Autumn's
+   support before changing anything there). Writes to the customer
+   at the address Stripe has, to say the plan has ended and what was refunded, if
+   anything was.
+5. Closes the `closed-account` entry, and any `refund`, `refund-asked` or
+   `renewal-not-stopped` one for the same plan.
 
 ### Two plans on one customer
 
@@ -860,9 +897,9 @@ with Autumn's plan added to each business that would go with the account:
   plan.
 - **A page opened before closure** can still be finished on Stripe. A free
   trial started that way is set to end without charging. If a plan was paid
-  for, the next read of the plan logs "closed business … has a plan
-  (…); a person should check it". Refund it by hand (see "Ending access by
-  hand").
+  for, the next read of the plan (at Autumn's next notice, or within a day) adds
+  one `closed-account` entry and emails it. The app doesn't end or refund it: see
+  "A plan on a deleted account".
 
 Ending trials and the fresh reads run only in `autumn` mode, since the
 client refuses otherwise. With the mode switched off, a trial in the local

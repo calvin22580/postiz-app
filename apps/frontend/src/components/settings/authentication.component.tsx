@@ -3,6 +3,7 @@
 import React from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { OursChangePassword } from '@gitroom/frontend/ours/account/change.password'; // OURS (2026-12-27)
 
 const AuthenticationComponent = () => {
   const t = useT();
@@ -56,6 +57,7 @@ const AuthenticationComponent = () => {
           </div>
         )}
       </div>
+      {user.providerName === 'LOCAL' && <OursChangePassword email={user.email} />}{/* OURS (2026-12-27): change the password while signed in */}
     </div>
   );
 };

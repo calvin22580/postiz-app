@@ -33,6 +33,6 @@ it.each([
   expect(onlyChannel(props as any, existing, [shop])).toBeUndefined();
 });
 
-it('still picks it when the calendar passes no chosen channels', () => {
-  expect(onlyChannel({ selectedChannels: [] }, '', [shop])).toBe(shop);
+it('picks none for a post whose own channels can’t be used any more', () => {
+  expect(onlyChannel({ selectedChannels: [] }, '', [shop])).toBeUndefined();
 });
