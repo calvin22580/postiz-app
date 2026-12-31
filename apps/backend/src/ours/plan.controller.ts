@@ -26,7 +26,7 @@ const visitorCountry = (request?: Request) => {
 
 // Same rule as upstream's billing: admins manage the plan. The signed-in
 // user's role in this organisation is users[0] (see users.controller.ts).
-const canManagePlan = (org: Organization) =>
+export const canManagePlan = (org: Organization) =>
   // @ts-ignore
   ['ADMIN', 'SUPERADMIN'].includes(org?.users?.[0]?.role);
 

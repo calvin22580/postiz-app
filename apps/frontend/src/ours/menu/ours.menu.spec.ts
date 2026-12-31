@@ -22,6 +22,10 @@ vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: { on: true } }),
 }));
 
+vi.mock('@gitroom/frontend/ours/link-page/link.page.hooks', () => ({
+  useLinkPageStatus: () => ({ data: { on: true } }),
+}));
+
 const features = vi.hoisted(() => ({ value: undefined as { weeklyPosts: boolean } | undefined, error: undefined as Error | undefined }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: features.value, error: features.error }),
@@ -47,6 +51,7 @@ it('labels our menu entries short enough for the rail, once each', () => {
     ['/business-profile', 'Business', 'Business'],
     ['/captions', 'Weekly posts', 'Weekly posts'],
     ['/results', 'What worked', 'What worked'],
+    ['/link-page', 'Link page', 'Link page'],
     ['/connect-claude', 'AI assistants', 'AI assistants'],
     ['/settings', 'Settings', 'Settings'],
   ]);

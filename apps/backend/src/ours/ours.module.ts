@@ -65,6 +65,11 @@ import { ErasureInterceptor } from '@gitroom/backend/ours/erasure.interceptor';
 import { BlogPostsController } from '@gitroom/backend/ours/blog.posts.controller';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
 import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.post.repository';
+import { LinkPageController, PublicLinkPageController } from '@gitroom/backend/ours/link.page.controller';
+import { LinkPageService } from '@gitroom/nestjs-libraries/ours/link-page/link.page.service';
+import { LinkPageRepository } from '@gitroom/nestjs-libraries/ours/link-page/link.page.repository';
+import { PictureLinkController } from '@gitroom/backend/ours/picture.link.controller';
+import { PictureLinkService } from '@gitroom/nestjs-libraries/ours/media/picture.link.service';
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
@@ -115,6 +120,8 @@ const authenticatedController = [
   PlanController,
   PerformanceController,
   BlogPostsController,
+  LinkPageController,
+  PictureLinkController,
   SearchController,
   ConnectorController,
   FirstWeekController,
@@ -129,14 +136,15 @@ const authenticatedController = [
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
 // their webhooks, a reminder's stop link carries our own signature, a team
-// invitation has its own secret), or are kept from visitors by our Worker
-// (health)
+// invitation has its own secret), are kept from visitors by our Worker
+// (health), or are for everyone (a business's link page)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
   HealthController,
   StopRemindersController,
   JoinTeamController,
+  PublicLinkPageController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -192,6 +200,11 @@ const publicController = [
     BrandMemoryRepository,
     BlogPostService,
     BlogPostRepository,
+    // one public page for a bio. Off without OURS_LINK_PAGE.
+    LinkPageService,
+    LinkPageRepository,
+    // pictures from a web link. Off without OURS_PICTURE_LINKS.
+    PictureLinkService,
     SearchService,
     SearchRepository,
     // the assistant connector (MCP): its screen, and its tools (start.connector.ts)

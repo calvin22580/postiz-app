@@ -217,6 +217,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
+| `NEXT_PUBLIC_LEGAL_LINK_PAGE` | `false`; `true` shows the privacy, terms and deletion wording for public link pages. Change `linkPage` in `legal.defaults.json`, not only the variable, and rebuild the site, before `OURS_LINK_PAGE` is on ("Link page") |
 | `NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS`, `NEXT_PUBLIC_LEGAL_ADVERT_RESULTS` | `false`; `true` shows the privacy wording for PostHog, and for what our ChatGPT adverts led to. Change `visitorAnalytics` and `advertResults` in `legal.defaults.json`, before the settings they describe (`ours/docs/visitors.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
@@ -1749,6 +1750,75 @@ per business.
 API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
 (`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
 
+## Link page (off by default)
+
+One public page per business, for the single link an Instagram or TikTok bio
+allows: `FRONTEND_URL/l/<name>`. Phone, WhatsApp, email, up to ten buttons and
+the latest pictures sent from one channel, in the brand kit's colour and logo.
+Screen: "Link page" in the menu. Code:
+`libraries/nestjs-libraries/src/ours/link-page/`,
+`apps/backend/src/ours/link.page.controller.ts`,
+`apps/frontend/src/ours/link-page/`, `apps/frontend/src/app/(links)/`.
+
+- Nothing is online until an owner or admin presses "Put my page online". The
+  form starts from what the business profile already says and saves none of it
+  by itself. A member can look but not change it.
+- The address can't change once the page has been online, because it may be
+  printed or in a bio. Names we use ourselves can't be taken (`isReservedName`).
+- Putting it online and changing it need an active plan. Taking it down never
+  does, and a page that is online stays online when a plan ends.
+- A visitor gets the page's own words, links and post pictures, and nothing
+  else about the business. Visits aren't counted, no cookie is set, and search
+  engines are asked to leave the pages out.
+- Posts shown are published ones with a picture and a link to the post, from
+  the chosen channel only. Disconnecting the channel takes them off the page.
+  Left out: channels whose posts can be private and LinkedIn, whose rules don't
+  allow it (`PUBLIC_CHANNELS`), stories, trial reels, and posts saved again
+  after they went out, because our copy may no longer be what was published. A post's own id is never given out: it opens
+  the preview and the team's comments.
+- A save goes only over the version the owner was changing. Taking the page
+  down is its own request and leaves the words alone.
+- Every page has "Report this page", which writes to support. To look at a
+  reported page: `DATABASE_URL="…" node ours/scripts/link-page.mjs <name>`; add
+  `--off` to take it down for good, or `--on` to give it back.
+- The page stops opening the moment the business's account is closed, and is
+  erased with it (`ours_link_page`). Its address is then free for anyone.
+- We save nothing about a visitor. Cloudflare's log of requests (Workers Logs,
+  `observability` in `wrangler.jsonc`) keeps their IP address, browser type and
+  the page for up to 7 days, and the privacy policy says so.
+- Before switching it on: the owner's yes to the wording, then `linkPage` and
+  `lastUpdated` in `legal.defaults.json`, and rebuild the kanosena.com copies.
+  The rest of the list is kept outside this repository: ask the owner first.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_LINK_PAGE` | off | `true`, on the backend and the frontend server, turns the screen, the API and every public page on. Turning it off takes every page down. |
+
+Browser test: `E2E_LINK_PAGE=on pnpm exec playwright test link-page`, with the
+stack started with `OURS_LINK_PAGE=true`.
+
+## Pictures from a web link (off by default)
+
+"From a link", beside Upload in the media library: the owner pastes a
+picture's web address and a copy is added to their library.
+
+- Only public web addresses are opened, with the same checks as the website
+  reader (`ours/crawler/url.safety.ts`) and upstream's guard on every
+  connection, redirects included. 20 seconds, 20 MB and 60 megapixels at most;
+  one at a time for each business and three at once on the server.
+- JPG, PNG and WebP. The copy is saved as a JPEG of at most 2048 pixels, as
+  photo uploads are (`cleanUpload`), so location and camera details are left
+  out. A see-through background turns white.
+- A link to a page (Google Photos, Drive, Dropbox) is refused with an
+  explanation. Those services need their own developer accounts and reviews.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_PICTURE_LINKS` | off | `true`, on the backend, shows the button and accepts links. |
+
+Browser test: `E2E_PICTURE_LINKS=on pnpm exec playwright test picture-link`,
+with the usual browser-test settings and `OURS_PICTURE_LINKS=true`.
+
 ## Many posts at once (off by default)
 
 With `OURS_MANY_POSTS=true`, a line above the calendar ("Got a list of posts?
@@ -1868,7 +1938,7 @@ Upstream only marks a deleted account's organisation and a disconnected
 channel as deleted. Ours then erases the data, so the data deletion page is true:
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
-  business profile, captions, weeks, brand kit, UK date choices, post
+  business profile, captions, weeks, brand kit, link page, UK date choices, post
   results, owner signals and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored

@@ -5,6 +5,7 @@
 import { ReactNode } from 'react';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
+import { useLinkPageStatus } from '@gitroom/frontend/ours/link-page/link.page.hooks';
 import { usePhotoPosts } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
@@ -56,6 +57,9 @@ export const useOursFirstMenu = (
   // "AI assistants" (Use Kanosena in Claude and ChatGPT) shows only while the
   // assistant connector is on
   const { data: connector } = useConnectorStatus();
+  // "Link page" (one public page for a bio) shows only while it is switched on.
+  // On every plan.
+  const { data: linkPage } = useLinkPageStatus();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
   // "Photo posts" shows only while photos into posts is on
@@ -184,6 +188,31 @@ export const useOursFirstMenu = (
       path: '/results',
       hide,
     },
+    ...(linkPage?.on
+      ? [
+          {
+            name: t('ours_link_page', 'Link page'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M7 2.5h10a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1ZM9 11h6M9 15h6M12 6.5h.01"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/link-page',
+          },
+        ]
+      : []),
     {
       name: t('ours_menu_plan', 'Plan'),
       icon: (

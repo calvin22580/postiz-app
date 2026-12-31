@@ -3159,6 +3159,35 @@ model OursInvitedAccount {
   @@map("ours_invited_account")
 }
 
+// OURS (2026-12-27): the business's link page (ours/link-page): one public
+// page for a social media bio, with the ways to get in touch, the owner's own
+// links and their latest posts. Shown only while online is true and we haven't
+// blocked it. Off unless OURS_LINK_PAGE=true. Erased with the organisation.
+model OursLinkPage {
+  id             String    @id @default(uuid())
+  organizationId String    @unique
+  // the end of its address, /l/<name>. Fixed once the page has been online,
+  // because by then it is in people's bios.
+  name           String    @unique
+  title          String
+  intro          String
+  phone          String
+  whatsapp       String
+  email          String
+  // [{ label, url }], in the owner's order
+  links          Json
+  // the channel whose latest posts are shown, or null for none
+  postsFrom      String?
+  online         Boolean   @default(false)
+  firstOnlineAt  DateTime?
+  // we took it down, because of what was on it (ours/scripts/link-page.mjs)
+  blockedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("ours_link_page")
+}
+
 // OURS (2026-12-28): the click reference of the advert that brought a business
 // (ours/ad-results, ours/docs/visitors.md). Only for an owner who came from
 // one and said yes to it. Deleted after 30 days, when they change their mind,

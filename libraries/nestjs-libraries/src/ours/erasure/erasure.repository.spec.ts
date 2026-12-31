@@ -99,7 +99,7 @@ describe('files another organisation uses', () => {
 });
 
 describe('a closed account', () => {
-  it('forgets the country chosen for a plan, unless it paid', async () => {
+  const erase = async () => {
     const calls: [string, string, unknown][] = [];
     const model = new Proxy({}, {
       get: (_, name: string) => new Proxy({}, {
@@ -110,7 +110,17 @@ describe('a closed account', () => {
       }),
     });
     await new ErasureRepository({} as never, { model } as never, { model } as never).eraseOrganisation('o1');
-    expect(calls.filter(([name]) => name === 'oursAutumnCustomer')).toEqual([
+    return calls;
+  };
+
+  it('takes its public link page with it', async () => {
+    expect((await erase()).filter(([name]) => name === 'oursLinkPage')).toEqual([
+      ['oursLinkPage', 'deleteMany', { where: { organizationId: 'o1' } }],
+    ]);
+  });
+
+  it('forgets the country chosen for a plan, unless it paid', async () => {
+    expect((await erase()).filter(([name]) => name === 'oursAutumnCustomer')).toEqual([
       ['oursAutumnCustomer', 'updateMany', { where: { organizationId: 'o1', paidFrom: null }, data: { country: null } }],
     ]);
   });

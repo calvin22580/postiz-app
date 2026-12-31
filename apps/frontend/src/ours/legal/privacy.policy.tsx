@@ -117,6 +117,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             edits and rejections, the reasons you give for rejecting a draft,
             and what you ask an AI rewrite to change.
           </li>
+          {facts.linkPage && (
+            <li>
+              <strong>Your link page:</strong> if you make one, its address and
+              what you put on it: a name, a line about you, a phone number, a
+              WhatsApp number, an email address, links, your logo and colour,
+              and the channel whose latest posts it shows.
+            </li>
+          )}
           <li>
             <strong>Photos you touch up:</strong> if you use photo touch-ups,
             the photos you upload for them and the touched-up copies. We remove
@@ -485,6 +493,24 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
         </List>
 
+        {facts.linkPage && (
+          <>
+            <p className="font-[600]">If you open a customer&apos;s link page</p>
+            <p>
+              Our customers can have a public page on our address, with their
+              contact details, links and latest posts. If you open one, we do
+              not count your visit, set any cookies or save anything about you
+              in {name}. Cloudflare, which runs our servers, keeps a log of
+              each visit for up to 7 days, with your IP address, rough
+              location, browser type, the page you opened and the site you came
+              from. We use it only to fix faults and stop misuse. The customer whose page it is chooses what is on it
+              and is responsible for it. If you call or message them, or open
+              one of their links, what happens to your data there is up to them
+              and the service you use, not us.
+            </p>
+          </>
+        )}
+
         <p className="font-[600]">Payments</p>
         <p>
           Autumn keeps track of your plan, free trial and usage, and paid plans
@@ -542,6 +568,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Publish the posts you approve to the accounts you connect, and show how they performed',
               'Contract',
             ],
+            ...(facts.linkPage
+              ? [
+                  [
+                    'Show your link page to the people who open it',
+                    'Contract',
+                  ],
+                  [
+                    'Keep link pages safe for the people who open them, and look into reports about them',
+                    'Legitimate interests: protecting visitors, our customers and our service',
+                  ],
+                ]
+              : []),
             [
               'Let the AI assistant apps you connect read your account and save drafts, with the permissions you allow',
               'Contract, because you asked us to',
@@ -702,8 +740,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             We show it only to you and the team members in your {name}{' '}
             account, and to the AI assistant apps you connect, at your
-            direction and with the permissions you allow (see section 2). We
-            never pass it to other customers.
+            direction and with the permissions you allow (see section 2).{' '}
+            {facts.linkPage && (
+              <>
+                If you choose a channel for your link page, the page also links
+                to its latest posts.{' '}
+              </>
+            )}
+            We never pass it to other customers.
           </li>
           <li>
             We use LinkedIn data only to manage the LinkedIn Pages, and the
@@ -1112,6 +1156,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             what it receives under your agreement with them, as a separate
             controller, not as our service provider.
           </li>
+          {facts.linkPage && (
+            <li>
+              <strong>With anyone who opens your link page.</strong> While it
+              is online, everything on it is public. We ask search engines not
+              to list it, but anyone with the address can open it.
+            </li>
+          )}
           {facts.advertResults && (
             <li>
               <strong>With OpenAI, only if you say yes:</strong> its own
@@ -1166,6 +1217,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Account details, business profile, drafts, posts, blog posts, photos, media and the searches you watch',
               'While your account is open. Deleted within 30 days after you close it or ask us to delete it',
             ],
+            ...(facts.linkPage
+              ? [
+                  [
+                    'Your link page',
+                    'While your account is open, even if your plan ends or you take the page down. Deleted as soon as your account is. If someone else also owns the business, it stays with them',
+                  ],
+                  ['The log of visits to link pages, with IP addresses', 'Up to 7 days'],
+                ]
+              : []),
             [
               'Lessons we learned about how you like posts written, and the changes they came from',
               "While your account is open. Lessons you switch off or delete are kept out of sight, so we don't learn them again, until you close your account",

@@ -38,6 +38,10 @@ export type LegalFacts = {
   // privacy policy doesn't say how long an invitation is kept. Turn on before
   // the switch, never after (ours/README.md, "Team invitations").
   teamInvites: boolean;
+  // Businesses can have a public link page (OURS_LINK_PAGE). While false, no
+  // page mentions it. Turn on before the switch, never after (ours/README.md,
+  // "Link page").
+  linkPage: boolean;
   // PostHog shows us how people use the website and app, after a yes. While
   // false, the privacy policy says we use no third-party analytics. Turn on
   // before OURS_POSTHOG_KEY, never after (ours/docs/visitors.md).
@@ -81,6 +85,8 @@ export const legalFacts = (
   teamInvites:
     (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
     'true',
+  linkPage:
+    (env.NEXT_PUBLIC_LEGAL_LINK_PAGE || String(defaults.linkPage)) === 'true',
   visitorAnalytics:
     (env.NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS || String(defaults.visitorAnalytics)) ===
     'true',

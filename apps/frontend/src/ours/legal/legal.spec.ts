@@ -652,6 +652,48 @@ describe('team invitation wording', () => {
   });
 });
 
+// OURS (2026-12-27): public link pages (ours/link-page).
+describe('link page wording', () => {
+  it('shows on the three pages only once it is switched on', () => {
+    const words = (on: string) => {
+      const facts = legalFacts({ NEXT_PUBLIC_LEGAL_LINK_PAGE: on });
+      const [privacy, terms, deletion] = pages.map((page) => render(page, facts).replace(/\s+/g, ' '));
+      return [
+        privacy.includes('Your link page:'),
+        privacy.includes('If you open a customer&#x27;s link page'),
+        privacy.includes('Show your link page to the people who open it'),
+        privacy.includes('With anyone who opens your link page.'),
+        privacy.includes('The log of visits to link pages'),
+        privacy.includes('the page also links to its latest posts. We never pass it to other customers'),
+        terms.includes('is public while it is online'),
+        terms.includes('Link pages, and how to report one'),
+        terms.includes('showing your link page to the people who open it, and passing'),
+        deletion.includes('address stops working as soon as your account is deleted'),
+        deletion.includes('Report this page'),
+      ];
+    };
+    expect(words('false')).not.toContain(true);
+    expect(words('true')).not.toContain(false);
+    // off, the sentences it joins read as before
+    expect(render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_LINK_PAGE: 'false' })).replace(/\s+/g, ' ')).toContain(
+      'the permissions you allow (see section 2). We never pass it to other customers.'
+    );
+    expect(render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_LINK_PAGE: 'false' })).replace(/\s+/g, ' ')).toContain(
+      'publishing what you approve to the accounts you connect, and passing it to the AI assistant apps'
+    );
+  });
+
+  it('is published before the live site has any', () => {
+    const wrangler = readFileSync(
+      new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url),
+      'utf8'
+    );
+    const own = /^\s*"NEXT_PUBLIC_LEGAL_LINK_PAGE":\s*"([^"]*)"/m.exec(wrangler)?.[1];
+    const published = defaults.linkPage && legalFacts({ NEXT_PUBLIC_LEGAL_LINK_PAGE: own }).linkPage;
+    if (!published) expect(wrangler).not.toMatch(/^\s*"OURS_LINK_PAGE"\s*:\s*"true"/m);
+  });
+});
+
 // OURS (2026-12-28): PostHog and what our ChatGPT adverts led to, each only
 // after a yes (ours/docs/visitors.md).
 describe('visitor analytics and advert wording', () => {
