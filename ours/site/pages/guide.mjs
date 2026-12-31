@@ -1,8 +1,13 @@
 // OURS (2026-12-22): the layout of every guide by trade or profession, and of the
 // page that lists them. The words come from trades.mjs, industries.mjs and
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
-// own, is named here.
-import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+// own, and the electricians it sits beside are named here.
+import { AWARENESS_PATH, CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+import { facebookGuides } from './facebook.mjs';
+import { reviewGuides } from './reviews.mjs';
+import { awarenessGuides } from './awareness.mjs';
+import { freeTools } from './tools.mjs';
+import { SEARCHES_PATH, howtos } from './howtos.mjs';
 import { platforms } from './company.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
 import { exampleWeeks } from './showcase.mjs';
@@ -23,7 +28,7 @@ const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>'
 // The example post whose photo says most about the work, counted from 0. The rest use their first.
 const COVERS = {
   'restaurants-and-cafes': 2, 'law-firms': 1, banks: 2, architects: 1, 'gyms-and-studios': 1, 'pet-businesses': 2, 'bnbs-and-holiday-lets': 1,
-  builders: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
+  builders: 2, electricians: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
   'visitor-attractions': 1, 'childrens-classes': 2, 'travel-agents': 2, 'kitchen-and-bathroom-showrooms': 2, 'bed-and-furniture-shops': 1, 'hauliers-and-couriers': 1,
 };
 const photoOf = (slug) => exampleWeeks.find(week => week.slug === slug)?.posts[COVERS[slug] ?? 0].photo;
@@ -106,7 +111,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, photos: liv
         <ul class="findings">
           ${page.facts.map((fact) => `<li><b aria-hidden="true">${esc(figure(fact))}</b><h3>${esc(fact[0])}</h3><p>${esc(fact[1])}</p>${source(esc, fact[2])}</li>`).join('\n          ')}
         </ul>
-        <p class="fine">Sources checked on ${INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>).</p>
+        <p class="fine">Sources checked on ${t.checked ?? INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>).</p>
       </div>
     </section>
 
@@ -118,6 +123,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, photos: liv
           <ul>
             ${t.ideas.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n            ')}
           </ul>${t.slug === 'tradespeople' ? `
+          <p class="more"><a href="${HUB_PATH}electricians/">Social media posts for electricians</a>, with their own rules and busy months.</p>
           <p class="more"><a href="${ROOFERS_PATH}">5 Facebook posts for roofers</a> to invite quote requests, with a reply you can adapt for private messages.</p>` : ''}
         </div>
         ${example(posts[2], true)}
@@ -146,7 +152,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, photos: liv
           ${rows(esc, t.year)}
         </dl>${t.yearSrc ? `
         <p class="fine">Sources: ${t.yearSrc.map(from => `<a href="${from[1]}">${esc(from[0])}</a>`).join(', ')}.</p>` : ''}
-        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a></p>
+        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>, find <a href="${AWARENESS_PATH}">UK awareness days</a> that suit you, or <a href="${SEARCHES_PATH}">compare busy months trade by trade</a>.</p>
       </div>
     </section>
 
@@ -228,7 +234,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, p
 
   <nav class="jump" aria-label="Kinds of work"><div class="wrap">
     ${groups.map(group => `<a href="#${id(group)}">${esc(brief[group] ?? group)}</a>`).join('\n    ')}
-    <a href="#any-trade">For any business</a>
+    <a href="#any-trade">For any business</a>${compared.length ? '\n    <a href="#tools-and-prices">Tools and prices</a>' : ''}
   </div></nav>
 
   <div class="wrap" id="guides">
@@ -245,9 +251,16 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, p
     <section class="group" id="any-trade">
       <h2>For any business</h2>
       <ul class="tiles plain">
-        ${[...basics, ...compared].map(page).join('\n        ')}
+        ${[...freeTools, ...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides].map(page).join('\n        ')}
       </ul>
-    </section>
+    </section>${compared.length ? `
+
+    <section class="group" id="tools-and-prices">
+      <h2>Tools and prices</h2>
+      <ul class="tiles plain">
+        ${compared.map(page).join('\n        ')}
+      </ul>
+    </section>` : ''}
   </div>
 
   <section class="group" id="not-listed">

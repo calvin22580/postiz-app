@@ -70,7 +70,7 @@ export const months = {
     ['Next month’s diary is open. Saturdays go first.', 'letting-agents-2'],
   ],
   architects: [
-    ['Planning, building control, party wall: three permissions, three offices. We explain who gives each.'],
+    ['Planning, building control, party wall: three separate things. The last one is between you and your neighbours. We explain each.'],
     ['The problem was a dark back room. The answer was one long window.', 'aesthetic-clinics-2'],
     ['What does an architect charge? It depends on the stages you need. Ask us for a breakdown.'],
     ['We measure everything before we draw a line.', 'builders-3'],
@@ -158,7 +158,7 @@ export const months = {
     ['Home again, and not moving.', 'doorstep'],
   ],
   recruiters: [
-    ['New: warehouse shift leader, £32,000, four days on and four off. Details on our website.'],
+    ['Permanent job in Leeds: warehouse shift leader, £32,000, four days on and four off. You’ll run a team of ten and need a year’s experience leading a shift. No other training or qualifications needed. Example recruitment agency.'],
     ['Three things to cut from your CV: your date of birth, your photo and your full address.', 'mortgage-brokers-3'],
     ['Didn’t get it? Ask for feedback. Most people will tell you.'],
     ['Video interview? Put the laptop at eye level and face the window.', 'laptop'],
