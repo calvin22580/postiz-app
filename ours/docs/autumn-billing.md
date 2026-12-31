@@ -408,8 +408,16 @@ once the plan reads as paid again:
   an hour apart. The owner is emailed when it is void, and nothing is promised before that.
 - If it was paid before it could be voided, it is treated as a full refund: a `refund-asked`
   entry with that invoice, and the owner is told the money comes back. The same goes for a
-  later invoice that is still paid after they cancelled, also after an ordinary full refund. One
+  later invoice that is still paid after they cancelled, also after an ordinary full refund: the
+  app keeps a note of each one that was unpaid when they did (`still-unpaid`). One
   that is refunded already isn't asked for again.
+- The owner is told once how it ended, also when the app restarts in between: a `to-tell` note
+  waits until then.
+- If the plan has gone in Stripe while its invoice can still be paid, a second
+  `cancelled-unpaid` entry (`still-unpaid`) asks a person to void it. The app doesn't look again.
+
+A move to another plan that is paid for after they asked for a full refund belongs to the plan they gave
+up: it goes back too, and that plan doesn't renew.
 
 Only invoices since this plan started count, never one from a plan they had before. A plan
 whose renewal a refund or dispute stopped isn't ended this way, also if that is closed later: the
@@ -436,14 +444,15 @@ Stripe may still take that month, as the terms, the screen and the email say.
 When a read finds a running plan on a business that has closed, the app adds one
 `closed-account` entry and emails it. The same day, a person:
 
-1. Finds the Stripe customer whose `autumn_id` is the organisation in the email, and
-   checks when they paid against when the account was deleted.
-2. If a move to another plan is still booked, takes it back first: uncancels the plan in
-   Autumn's dashboard, as in "Ending access by hand". Then ends the plan in Stripe:
-   **Immediately**, **No refund** (the next step does that).
+1. Opens the customer whose id is "Organisation" in the email in Autumn's dashboard, and
+   from there their Stripe customer. Checks when they paid against when the account was deleted.
+2. If Autumn lists a move to another plan as booked, takes it back first: uncancels the plan
+   there, as in "Ending access by hand", and checks the booked one is gone. Then ends the plan
+   in Stripe: **Immediately**, **No refund** (the next step does that).
 3. With Calvin's word, refunds in full what was paid after the account was deleted. An
    invoice that is still unpaid is voided instead.
-4. Checks that Autumn lists no plan for them, running or booked. Writes to the customer
+4. Checks that Autumn lists no plan for them, running or booked (if it does, asks Autumn's
+   support before changing anything there). Writes to the customer
    at the address Stripe has, to say the plan has ended and what was refunded, if
    anything was.
 5. Closes the `closed-account` entry, and any `refund`, `refund-asked` or
