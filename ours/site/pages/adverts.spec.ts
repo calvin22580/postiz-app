@@ -344,6 +344,23 @@ describe('with photos on', () => {
     expect(readFileSync(join(photos, 'pages.css'), 'utf8')).not.toMatch(/\.peek\b/);
   });
 
+  // The app's own page for it (pull request 308) has to be live first.
+  it('puts trying your own photos before the trial on the ChatGPT photos page alone, once that is switched on', () => {
+    const on = site(undefined, undefined, undefined, undefined, undefined, 'on');
+    for (const slug of ['facebook', 'google', 'chatgpt']) expect(readFileSync(join(on, START_PATH, slug, 'index.html'), 'utf8')).not.toContain('three-posts');
+    expect(readFileSync(join(photos, START_PATH, 'chatgpt-photos/index.html'), 'utf8')).not.toMatch(/three-posts|before I pay/);
+    const html = new DOMParser().parseFromString(readFileSync(join(on, START_PATH, 'chatgpt-photos/index.html'), 'utf8'), 'text/html');
+    // the advert's label goes along, so a trial that starts there still counts for it
+    expect([...html.querySelectorAll('.hero .ctas a')].map((link) => link.getAttribute('href'))).toEqual(['https://app.kanosena.com/three-posts?from=ad-chatgpt-b']);
+    expect([...html.querySelectorAll('.hero .small')].map(words)).toEqual([
+      'Free for up to 3 photos, with no sign-up and no card.',
+      `Or start a ${TRIAL_DAYS}-day trial for £0, then from £29 a month unless you cancel. Card needed.`,
+      'After the trial your card is charged automatically. Cancel any time on the Plan and usage page.',
+    ]);
+    expect([...html.querySelectorAll('main a[href$="/go"]')]).toHaveLength(2);
+    expect(words(html.querySelector('.faq details')!)).toMatch(/^Can I see my own posts before I pay\?.*go to Anthropic.*try again another day/);
+  });
+
   it('promises to take a whole list only once the app does', () => {
     const without = site('open', undefined, undefined, 'on', 'off');
     const [off, on] = [without, site('open', undefined, undefined, 'off', 'on')].map((from) => (slug: string) => readFileSync(join(from, START_PATH, slug, 'index.html'), 'utf8'));

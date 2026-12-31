@@ -69,7 +69,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 - **Trying it with your own photos (off).** `LIVE_FREE_TRY` stays `off` until the
   app's `/three-posts` page takes photos on the live site and the words are
   approved. `--free-try on` builds it into a copy of `public`: links
-  on the homepage, the trade guides that talk about photos and their index. It
+  on the homepage, the trade guides that talk about photos and their index, and
+  the first button on `/start/chatgpt-photos/` (`tryFirst`), with the trial under it. It
   shows nothing while `LIVE_PHOTOS` is off. The page takes a set number of people
   a day and a month, so never say it is always open.
   Sign-ups through it keep the label of the page they started on; the posts they
