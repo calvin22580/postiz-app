@@ -96,6 +96,8 @@ describe('PlanService with Autumn', () => {
     }
     expect(await refusal(service.assertCanSpendOnSearchData(org))).toBe('Search data isn’t included in this plan.');
     expect((await service.trackedSearchLimit(org)).limit).toBe(0);
+    // writing with a limit of its own (campaigns) only needs a usable plan
+    await expect(service.assertWithinFairUse(org)).resolves.toBeUndefined();
     expect(plans.aiSpendUsd).not.toHaveBeenCalled();
   });
 

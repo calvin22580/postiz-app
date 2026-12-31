@@ -66,6 +66,18 @@ export class AiUsageRepository {
     if (count !== 1) throw new Error('Could not record caption usage.');
   }
 
+  // unknownUsd: what to count for a call whose cost we don't know (a model
+  // with no price in ai.pricing.ts), so that it can't pass a limit as free
+  async spentUsd(orgId: string, features: string[], from: Date, unknownUsd = 0) {
+    const query = {
+      where: { organizationId: orgId, feature: { in: features }, createdAt: { gte: from } },
+      _count: { _all: true, costUsd: true },
+      _sum: { costUsd: true },
+    } as const;
+    const { _sum, _count } = await this._aiUsage.model.oursAiUsage.aggregate<typeof query>(query);
+    return Number(_sum.costUsd || 0) + (_count._all - _count.costUsd) * unknownUsd;
+  }
+
   async logUsage(
     orgId: string,
     body: TokenUsage & {

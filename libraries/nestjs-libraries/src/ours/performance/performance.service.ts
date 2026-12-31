@@ -9,6 +9,7 @@ import { State } from '@prisma/client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { CAMPAIGN_FIELD } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import { isSandboxEnabled, SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import {
@@ -293,7 +294,12 @@ export class PerformanceService {
     const simulated = real.length === 0 && measured.length > 0;
     const used = real.length ? real : measured;
     const insights = summarise(used, tz);
-    const preferences = preferencesFrom(insights, simulated, used.length);
+    // a campaign's posts are listed, but an offer doing well says nothing about
+    // which weekly ideas people like
+    const weekly = used.filter((p) => !p.facts.some((f) => f.field === CAMPAIGN_FIELD));
+    const preferences = preferencesFrom(
+      weekly.length === used.length ? insights : summarise(weekly, tz), simulated, weekly.length
+    );
 
     return {
       source: used.length ? (simulated ? 'simulated' : 'real') : null,

@@ -993,6 +993,63 @@ under `blog-post`, `blog-rewrite` and `blog-check`. API: `GET /ours/blog-posts`,
 | `OURS_BLOG_POSTS` | off | `true` turns blog posts on (card, API and plan line). |
 | `OURS_BLOG_CHECKER` | off | `true` runs the Blog Checker. Leave off until the long-post test set (`ours/eval/blog`) passes. |
 
+## Promote something: campaigns (off by default)
+
+With `OURS_CAMPAIGNS=true`, the menu gets "Promote" (`/promote`). The owner
+tells us about one thing, an offer, an event, something new or quiet days to
+fill, and gets posts for their channels, a Google advert, a Facebook and
+Instagram advert, an email, words for the website and a window sign. Code:
+`libraries/nestjs-libraries/src/ours/campaigns/`,
+`apps/backend/src/ours/campaigns.controller.ts`,
+`apps/frontend/src/ours/campaigns/`.
+
+1. **Ask**: a headline, details, dates, price and usual price, conditions and
+   a web page. Money off, however it is put ("3 for 2", "was £30, now £20",
+   "our Boxing Day sale"), needs a last day, a usual price needs the owner to
+   confirm it was really charged, and a price before VAT is refused.
+2. **Write**: one call writes every piece from those answers and the business
+   profile. A plan that counts platforms gets that many; one for scheduling,
+   which counts none, gets the channels it has connected, up to five.
+   Without `ANTHROPIC_API_KEY` a template writer runs and the screen
+   says "Demo mode".
+3. **Check**: the hard rules in `campaign.checks.ts`. Every price, percentage,
+   saving, date and claim must be in the facts, nothing rushes people without
+   a reason, and each piece fits its place's limits. The date a piece ends on
+   has to be the last day, and neither the saving nor the old price may be
+   sold as the price. A piece that fails is
+   left out and the owner is told. The last day and the conditions are added
+   by our code, word for word, to every piece.
+4. **Approve**: the posts are ordinary caption drafts, reviewed with the weekly
+   posts' own cards and approved one by one or together. If an edit takes out
+   the last day or the conditions, the card says so. The adverts, email and
+   signs are copied by the owner, with steps for using them and
+   the days to run the adverts (from the first post to the last day, so an
+   event is advertised before it, never after). Nothing is published, sent or
+   spent from here.
+
+Costs are logged under `campaign`. API: `GET /ours/campaigns/status`,
+`GET /ours/campaigns`, `POST /ours/campaigns`, `GET /ours/campaigns/:id`.
+Browser test: `ours/e2e/tests/campaigns.spec.ts` (stack started with
+`OURS_CAMPAIGNS=true`).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_CAMPAIGNS` | off | `true` turns campaigns on (menu, screens and API). |
+| `OURS_CAMPAIGNS_LIMIT` | `4` | Campaigns a business can have written in any 30 days. Tries that fail don't count, up to three times this number. |
+| `OURS_CAMPAIGNS_TRIAL_LIMIT` | `1` | The same, in a free trial. `0` keeps campaigns for the paid plan. |
+| `OURS_CAMPAIGNS_CUSTOMER_MAX_USD` | `2` | The most one business's campaigns may cost us in any 30 days, in US dollars. Nothing starts unless all it may cost still fits, so `0` stops them all. |
+| `OURS_DEFAULT_CURRENCY` | `GBP` | The currency of the prices in a campaign. |
+
+What it may cost is checked before anything is written, from the cost log
+(`campaign`). A call whose cost we don't know, because its model has no price
+in `ai.pricing.ts`, counts as the most a campaign may cost. A plan with a fair-use amount for AI stops at that amount, as
+weekly posts do. The plans for scheduling have none, so the limits above hold.
+Campaigns are words only, so they take no AI credits.
+
+Before it is turned on: decide which plans include campaigns. Today any
+usable plan has them, and a free trial has one. Then try the writer with a
+real key on a few made-up businesses.
+
 ## Post graphics
 
 Every weekly post gets a graphic in the business's own colour and logo.
