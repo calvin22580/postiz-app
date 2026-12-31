@@ -314,7 +314,10 @@ export class AutumnNotices {
       if (!notice) return;
       if (await this.repository.closure(organizationId)) return;
       await this.notifications.inAppNotification(
-        organizationId, notice.subject, [...notice.lines, notice.action, planPage()].join(' '));
+        organizationId, notice.subject, [...notice.lines, notice.action, planPage()].join(' '),
+        // the kind of news it is on a phone: not a post that went out (it only
+        // goes to the bell here, the email is our own)
+        false, false, 'info');
     } catch {
       this.logger.warn('Autumn notices: one could not be added to the bell.');
     }

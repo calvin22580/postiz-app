@@ -75,6 +75,7 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { PhoneController } from '@gitroom/backend/ours/phone.controller';
 import { ManyPostsController } from '@gitroom/backend/ours/many.posts.controller';
 import { ManyPostsService } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.service';
 import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
@@ -119,6 +120,7 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  PhoneController,
   ManyPostsController,
   PhotoPostsController,
   TeamInvitesController,

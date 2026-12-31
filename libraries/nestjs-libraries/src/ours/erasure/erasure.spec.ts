@@ -110,6 +110,7 @@ const fakeRepository = (state: {
         new Set(paths.filter((p) => (state.usedElsewhere || []).includes(p)))
       ),
       eraseChannel: vi.fn(async () => undefined),
+      erasePhones: vi.fn(async () => undefined),
       eraseChannelLeftovers: vi.fn(async (id: string) => {
         if (id === state.failLeftovers) {
           throw new Error('database down');
@@ -311,8 +312,18 @@ describe('erasure sweep', () => {
     });
     await service(repo).sweep('o1');
     expect(repo.deletedOrganisations).not.toHaveBeenCalled();
+    expect(repo.erasePhones).not.toHaveBeenCalled();
     expect(repo.eraseChannel).toHaveBeenCalledTimes(1);
     expect(repo.eraseChannel.mock.calls[0].slice(0, 2)).toEqual(['o1', 'c1']);
+  });
+
+  it('erases the phones of deleted accounts in a full sweep, even when the rest fails', async () => {
+    const { repo } = fakeRepository({ orgs: [], channels: [] });
+    repo.deletedChannels.mockRejectedValueOnce(new Error('database away'));
+    await service(repo).sweep();
+    expect(repo.erasePhones).toHaveBeenCalledTimes(1);
+    repo.erasePhones.mockRejectedValueOnce(new Error('database away'));
+    await expect(service(repo).sweep()).resolves.toBeUndefined();
   });
 
   it('erases what is left of disconnected channels once for each organisation, also when the channel was erased before', async () => {
