@@ -349,6 +349,39 @@ export const HELP_PAGES = {
       </>
     ),
   },
+  access: {
+    path: '/help-account-access.html',
+    title: 'If you think someone got into your account',
+    about: 'How to lock them out, what to check, and how to change your password.',
+    body: () => (
+      <>
+        <Section id="password" title="Change your password first">
+          <Steps>
+            <li>If you’re signed in, open <Link href="/settings">Settings</Link>, then Global Settings, and choose Change password. If you’re not, open <Link href="/auth/forgot">Forgot Password</Link>.</li>
+            <li>Open the link we email you. It works for 20 minutes.</li>
+            <li>Choose a password you don’t use anywhere else, of at least 12 characters. A few unrelated words work well.</li>
+          </Steps>
+          <p>If you sign in with another account, such as Google, change the password of that account instead. That doesn’t sign anyone out of Kanosena, so email <Email address={legalFacts().contactEmail} /> too.</p>
+          <p>A new password here signs you out everywhere and disconnects your AI assistants, so nobody can use the old one. Your channels and scheduled posts stay as they are.</p>
+          <p>If someone may have got into your email too, change that password before this one.</p>
+        </Section>
+        <Section id="check" title="Then check these">
+          <List>
+            <li>Your <Link href="/launches">calendar</Link>, for posts you didn’t schedule. Delete any that aren’t yours.</li>
+            <li>The channels beside it, for any you didn’t connect or that are missing.</li>
+            <li>The people in your business, if you own it: open Settings, then Teams. Remove anyone you don’t recognise, and withdraw any invitation you didn’t send. Your new password doesn’t do that.</li>
+            <li>Your Pages and accounts themselves, for posts you didn’t make. Delete those there.</li>
+          </List>
+        </Section>
+        <Section id="removed" title="If you want to remove our access straight away">
+          <p>
+            You can do that on Facebook and the other platforms themselves. <Link href={legalPaths.dataDeletion}>How to delete your data</Link>{' '}
+            shows where. Your Pages stay as they are, but scheduled posts can’t go out until you connect them again.
+          </p>
+        </Section>
+      </>
+    ),
+  },
   account: {
     path: '/help-delete-account.html',
     title: 'Delete your account',

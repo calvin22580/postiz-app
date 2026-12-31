@@ -300,8 +300,10 @@ export class AutumnSubscription {
           }
           await this.repository.saveCountry(organizationId, country);
           // OURS (2026-12-24): our copy still has the plan that ended. Left there,
-          // this one would be taken for a move from it, with its 14 days gone.
-          if ((await this.repository.find(organizationId))?.planId && (await this.fresh(organizationId, canManage)).status !== 'none') {
+          // this one would be taken for a move from it, with its 14 days gone, or
+          // as given up with it. So it has to be saved as ended, not only read as that.
+          if ((await this.repository.find(organizationId))?.planId && ((await this.fresh(organizationId, canManage)).status !== 'none' ||
+            (await this.repository.find(organizationId))?.status !== 'none')) {
             throw refused(OFFER_CHANGED);
           }
           await this.dropUnpaid(customer);
@@ -405,6 +407,8 @@ export class AutumnSubscription {
           amount: payment?.minor ?? amount ?? undefined, currency: currency.toLowerCase(), advice: 'refund-in-full',
         });
       }
+      // one that is still unpaid may be paid at any moment, and then goes back too (customers.ts, settle)
+      if (customer) await this.customers.noteUnpaid(organizationId, { startedAt: row.planStartedAt }, customer.invoices);
       if (!(await this.repository.askRefund(organizationId, paidFrom, askedAt))) throw refused(REFUND_ASKED);
       if (plan && !plan.ending) {
         await autumn.stop(organizationId, plan).catch(() => undefined);

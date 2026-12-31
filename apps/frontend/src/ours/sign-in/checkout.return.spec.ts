@@ -45,9 +45,9 @@ it.each(['success', 'cancelled'])('returns to the exact %s plan after sign-in', 
 });
 
 it.each(['/plan', '/plan?billing=updated', '/plan?checkout=unknown', '/plan/other?checkout=success'])(
-  'preserves ordinary signed-out routing for %s', async path => {
+  'opens the sign-in form, without a return, for %s', async path => {
     const response = await proxy(new NextRequest(origin + path));
-    expect(response.headers.get('location')).toBe(origin + '/auth' + new URL(origin + path).search);
+    expect(response.headers.get('location')).toBe(origin + '/auth/login');
   }
 );
 
@@ -90,7 +90,7 @@ it('opens the plan page after signing in, and from the website’s trial button,
 });
 
 // OURS (2026-12-27): the plan they chose is in the address, so a reload after signing out keeps it
-it.each([['?choose=team_year', '/auth/login?returnUrl=' + encodeURIComponent('/plan?choose=team_year')], ['?choose=gold', '/auth?choose=gold'], ['?choose=team_year&choose=pro_year', '/auth?choose=team_year&choose=pro_year']])(
+it.each([['?choose=team_year', '/auth/login?returnUrl=' + encodeURIComponent('/plan?choose=team_year')], ['?choose=gold', '/auth/login'], ['?choose=team_year&choose=pro_year', '/auth/login']])(
   'sends someone signed out from /plan%s to %s', async (search, to) => {
     const response = await proxy(new NextRequest(origin + '/plan' + search));
     expect(response.headers.get('location')).toBe(origin + to);

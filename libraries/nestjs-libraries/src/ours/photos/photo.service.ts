@@ -417,12 +417,12 @@ export class PhotoService {
       });
       if (!done) {
         // deleted, or given up on (and given back), while it ran
-        await this._photoStorage.remove(editedPath);
+        await this._photoStorage.remove(orgId, editedPath);
         return;
       }
       unsaved = null;
       // the touch-up it replaced: approved posts carry their own copy
-      await this._photoStorage.remove(done.replaced);
+      await this._photoStorage.remove(orgId, done.replaced);
       this._logger.log(`Photo touch-up ${request.kind} for org=${orgId} photo=${photo.id} (${editor.name})`);
     } catch (e) {
       this._logger.error(`Photo touch-up failed for org=${orgId} photo=${photo.id}: ${(e as Error)?.message}`);
@@ -476,7 +476,7 @@ export class PhotoService {
 
   private async removeFile(orgId: string, path: string | null) {
     try {
-      await this._photoStorage.remove(path);
+      await this._photoStorage.remove(orgId, path);
     } catch (e) {
       this._logger.error(`Could not remove a photo file for org=${orgId}: ${(e as Error)?.message}`);
     }

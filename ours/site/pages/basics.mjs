@@ -242,7 +242,7 @@ export function calendarCsv(list = days, where = 'Bank holiday or nation', [last
 
 export const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
 
-export const hero = (esc, { h1Html, lede, ctas, small, long }) => `<h1${long ? ' class="long"' : ''}>${h1Html}</h1>
+export const hero = (esc, { h1Html, under = '', lede, ctas, small, long }) => `<h1${long ? ' class="long"' : ''}>${h1Html}</h1>${under}
       <p class="lede">${esc(lede)}</p>
       <div class="ctas">
         ${ctas}

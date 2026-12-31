@@ -211,7 +211,7 @@ beforeEach(() => {
     }
   };
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe.each([oursPostWorkflowV1, oursPostWorkflowV2])('%o', (version) => {
   beforeEach(() => { workflow = version; });
@@ -279,9 +279,10 @@ describe.each([oursPostWorkflowV1, oursPostWorkflowV2])('%o', (version) => {
   });
 
   it('gives the platform’s own reason for a refusal', async () => {
+    vi.stubEnv('FRONTEND_URL', ''); // a developer's own .env would add the link
     answers = [refuse];
     await run();
-    expect(notices).toMatchObject([{ type: 'fail', message: 'Too long. The post: “Fresh loaves cakes”' }]);
+    expect(notices).toMatchObject([{ type: 'fail', message: 'Too long. The post: “Fresh loaves cakes” It didn’t go out on Example (Bakery).' }]);
   });
 
   describe('our own trouble', () => {

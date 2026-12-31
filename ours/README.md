@@ -278,6 +278,8 @@ and in the chat's own messages, and change them together.
 
 Customers who have not chosen their own settings see UK dates: DD/MM/YYYY, a
 24-hour clock, weeks starting on Monday, and the calendar in Europe/London.
+An owner who signs up where the clocks differ from London's gets their own time
+zone saved once, when the app first opens (`ours/locale/own.timezone.tsx`).
 
 | Variable | Default | Empty string means |
 |----------|---------|--------------------|
@@ -751,6 +753,8 @@ A pretend channel for testing and demos without platform approvals.
 - Enable with `SANDBOX_CHANNEL_ENABLED=true` (backend and orchestrator). Off by default.
 - Connect it from "Add channel" → "Sandbox (test only, never publishes)". It
   asks only for a name, stored as `Sandbox · <name>`.
+  The live site hides it there (`sandbox` in `HIDDEN_PROVIDERS`, since
+  30/12/2026); a Sandbox channel that is already connected keeps working.
 - Posts go through the normal scheduler. When the workflow fires, the provider
   records the post (log line `[SANDBOX - NOT PUBLISHED]`) and returns a release
   link to `/sandbox/<postId>`, our own page that says plainly nothing was
@@ -1905,14 +1909,26 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   accounts, so upstream's free-trial check still recognises it. Channels
   erased before 11/12/2026 (which kept the name and account id) are erased
   again by the next sweep. Their stored pictures, and those of channels of
-  deleted accounts (upstream clears the link first), can't be found any more:
-  the files stay in storage under random names that nothing links to.
+  accounts deleted before the closure listed them (27/12/2026), can't be found
+  any more: the files stay in storage under random names that nothing links to.
 - Kept: our AI cost log, plan and usage counters except the sign-up source
   (billing records, no customer content), and the emptied upstream rows other rows point at.
 - When: straight after upstream's delete route answers (a global interceptor,
   no upstream edit), when the backend starts, and once a day. Each organisation
   and channel is erased once (`ours_erasure`) and a failed one is retried.
   What is left of disconnected channels is looked for again every time.
+- A stored file that can't be removed at the time (one of these, or a photo the
+  owner deleted) is listed in `ours_file_removal` and tried again by every
+  start-up and daily sweep, and after an account is closed, until it is gone.
+  The channel pictures of an account are listed as it closes, because upstream
+  clears their links before our sweep. A picture under an older storage address
+  (media.steadylamp.com) isn't listed and stays in storage.
+  Before each try we look for the file's name in every business's media, photos,
+  posts, saved sets, channel pictures, captions and clips. One that is used stays,
+  marked `inUse`, and goes once nothing uses it.
+  The log says how many couldn't be removed (not the ones in use) and since
+  when. If the app stops between deleting a photo's row and its file, the file
+  isn't listed.
 
 | Variable | Default | Meaning |
 |---|---|---|
