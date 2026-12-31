@@ -328,3 +328,7 @@ export const updates = [
       'kanosena.com now explains how Kanosena works, what we plan to charge after early access, and the promises we make about your posts and your data.',
   },
 ];
+
+// How the guides describe us. `photos` is on once Kanosena writes posts from photos.
+export const paidCalendar = (photos) =>
+  `Kanosena is a paid calendar ${photos ? 'that writes posts from your photos, or sends the ones you write' : 'for posts you write yourself'}`;

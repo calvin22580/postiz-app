@@ -2,8 +2,9 @@
 // cancelled (OURS_BILLING_MODE=autumn, ours/docs/autumn-billing.md, "Telling owners").
 // A note in the bell each time, and an email to the owner when a trial or
 // plan starts (with everything agreed to), ends, is kept or is cancelled (on the plan screen, on Stripe's page or by us
-// after a refund or a dispute). The reminder before a payment comes from here
-// too (remind); other emails about payments and cards come from Stripe.
+// after a refund or a dispute), when a payment fails and when money has gone back. The
+// reminder before a payment comes from here too (remind); other emails about
+// payments and cards come from Stripe.
 import { Injectable, Logger } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -11,7 +12,7 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { isPhotoPostsEnabled } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { trialOnlyMode } from '../plans.config';
-import { appPage, endedAnswer, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice } from './agreement';
+import { appPage, endedAnswer, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice, failedNotice, refundedNotice } from './agreement';
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
 import { AutumnRepository, earlyReminder, firstPaid, firstPaidLate, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
@@ -29,11 +30,19 @@ export type PlanNotice = {
   mail?: { subject: string; lines: string[]; action: string };
 };
 type PlanNow = PlanMoment & { currency?: string | null };
+// OURS (2026-12-28): the payment that didn't go through, in minor units, and whether
+// cancelling ends the plan with nothing to pay (customers.ts, unpaidStart). settled: it
+// has gone through since, or they have cancelled, so there's nothing to tell. null: not known.
+export type FailedPayment = { minor: number | null; currency?: string; endsNow: boolean; settled?: boolean } | null;
 
 const pricedAt = (offer: Offer, plan: PlanNow) => priceOf(offer.minor, (plan.currency || 'gbp').toUpperCase());
 
+// Not when something else is told instead (planNotice).
+const failedNow = (before: PlanMoment, plan: PlanNow) => plan.status === 'past_due' && before.status !== 'past_due' &&
+  !isNewPlan(before, plan) && !before.refundAskedAt && !!before.ending === !!plan.ending;
+
 // What to say when the saved plan moves from one status to another, or null.
-export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()): PlanNotice | null {
+export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date(), failed: FailedPayment = null): PlanNotice | null {
   // OURS (2026-12-24): the plan it is about: the last one, once it has ended
   const offer = offerOf(plan.planId ?? before.planId);
   const { name } = offer.plan;
@@ -122,12 +131,18 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date()):
       email: true,
     };
   }
-  if (plan.status === 'past_due' && before.status !== 'past_due') {
+  if (failedNow(before, plan)) {
+    if (failed?.settled) return null;
+    // the email is about carrying on or cancelling: not for one already cancelled
+    const email = !plan.ending;
     return {
       subject: 'Your payment didn’t go through',
       lines: [`Your last payment for ${name} didn’t go through, so new scheduling and channel connections are paused.`],
       action: 'Check your card on Plan and usage:',
-      email: false,
+      email,
+      ...(email && { mail: failedNotice({
+        minor: failed?.minor ?? null, currency: (failed?.currency || plan.currency || 'gbp').toUpperCase(), offer, endsNow: failed && failed.endsNow,
+      }) }),
     };
   }
   return moveNotice(before, plan, offer, now);
@@ -259,10 +274,14 @@ export class AutumnNotices {
   // Never throws: the plan is already saved, and a webhook or the plan screen
   // may be waiting. Nothing is sent about a business that is closing or closed.
   // readAt: when Autumn was read, so the days told are the days saved.
-  async changed(organizationId: string, before: PlanMoment, read: PlanNow, readAt = new Date()) {
+  // failed: read only when a payment has just failed.
+  async changed(
+    organizationId: string, before: PlanMoment, read: PlanNow, readAt = new Date(), failed: () => Promise<FailedPayment> = async () => null
+  ) {
     // as it was saved (autumn.repository.ts)
     const plan = withTrialEnd(read, { ...before, planStartedAt: before.startedAt }, readAt);
-    await this.tell(organizationId, () => planNotice(before, plan, readAt));
+    const about = failedNow(before, plan) && !plan.ending ? await failed().catch(() => null) : null;
+    await this.tell(organizationId, () => planNotice(before, plan, readAt, about));
     await this.tell(organizationId, () => paidNotice(before, plan, readAt));
     if (isNewPlan(before, plan)) await this.abroad(organizationId, plan);
   }
@@ -276,6 +295,11 @@ export class AutumnNotices {
   // OURS (2026-12-28): or whose payment never went through, so nothing goes back.
   async endedUnpaid(organizationId: string, askedAt: Date, offer: Offer) {
     await this.tell(organizationId, () => ({ ...endedAnswer({ askedAt, offer }), email: true }));
+  }
+
+  // OURS (2026-12-28): once the money has gone back (reversals.ts). Never throws, as above.
+  async refunded(organizationId: string, refund: { minor: number; of: number; currency: string }) {
+    await this.tell(organizationId, () => ({ ...refundedNotice(refund), email: true }));
   }
 
   // OURS (2026-12-24): never throws, as above: the move is already taken back.

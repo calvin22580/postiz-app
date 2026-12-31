@@ -106,7 +106,7 @@ describe('adding a picture from a link', () => {
     const { add, media, storage } = setup();
     media.saveFile.mockRejectedValueOnce(new Error('database away'));
     await expect(add(`${base}/good.png`)).rejects.toThrow('database away');
-    expect(storage.remove).toHaveBeenCalledExactlyOnceWith(STORED);
+    expect(storage.remove).toHaveBeenCalledExactlyOnceWith('org', STORED);
   });
 
   it('adds one at a time for a business, and only a few at once', async () => {

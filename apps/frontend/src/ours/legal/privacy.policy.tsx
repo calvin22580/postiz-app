@@ -427,8 +427,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           return address the app registered with us, which account and person
           allowed it, the permissions you allowed, and the access code
           we gave it. With your permission the app, and the company behind it,
-          can see your connected channels and their posting rules, your calendar
-          posts, including ones not published yet, your media, and your
+          can see your business name, your connected channels and their posting
+          rules, the status of your channels and whether your plan can save
+          drafts, your calendar posts, including ones not published yet, your media, and your
           business profile where the &quot;AI assistants&quot; page says it is
           shared. The profile can include contact details and your writing
           preferences. If you tick &quot;Allow draft saves&quot;, it can save

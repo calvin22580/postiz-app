@@ -92,7 +92,7 @@ export class PictureLinkService {
       return await this._mediaService.saveFile(orgId, path.split('/').pop()!, path, pictureName(url));
     } catch (e) {
       // no row points at the file: don't leave it in storage
-      await this._photoStorage.remove(path);
+      await this._photoStorage.remove(orgId, path);
       throw e;
     }
   }
