@@ -112,12 +112,13 @@ export class PostResultsService {
     return { on: postResultsOn() };
   }
 
-  async overview(orgId: string, { days = 30, sort = 'best', channel: asked, limit = POSTS_SHOWN, offset = 0 }: PostResultsDto, now = new Date()) {
+  async overview(orgId: string, { days = 30, sort = 'best', channel: asked, limit = POSTS_SHOWN, offset = 0 }: PostResultsDto, now = new Date(), ownTimezone?: string | null) {
     if (!postResultsOn()) {
       throw new HttpException('Not found', 404);
     }
-    const tz = captionTimezone();
-    // whole days where the business is, today included
+    // the days the reader's calendar shows, so a late post has the same date on both
+    const tz = ownTimezone || captionTimezone();
+    // whole days, today included
     const startOf = (daysAgo: number) => dayjs.tz(dayjs(now).tz(tz).subtract(daysAgo, 'day').format('YYYY-MM-DD'), tz).toDate();
     const from = startOf(days - 1);
     const earlier = startOf(2 * days - 1);

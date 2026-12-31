@@ -231,6 +231,16 @@ describe('the page', () => {
     expect(repository.posts.mock.calls[0][1].toISOString()).toBe('2026-06-24T23:00:00.000Z');
   });
 
+  it('counts days where the owner is, once they have a time zone of their own', async () => {
+    const { service } = setUp(channels, []);
+    // still the evening of 06/07 in New York
+    const at = new Date('2026-07-07T02:00:00Z');
+    const page = await service.overview('o1', { days: 7 }, at, 'America/New_York');
+    expect(page.timezone).toBe('America/New_York');
+    expect(page.from).toBe('2026-06-30T04:00:00.000Z');
+    expect((await service.overview('o1', { days: 7 }, at, null)).timezone).toBe('Europe/London');
+  });
+
   it('shows no number from an earlier time a repeating post went out', async () => {
     const { service } = setUp(channels, [post('a', 'fb', 1, { intervalInDays: 7, releaseId: 'new' })], [result('a', { likes: 80 })]);
     expect((await service.overview('o1', {}, NOW)).list).toMatchObject([{ id: 'a', repeats: true, likes: null }]);

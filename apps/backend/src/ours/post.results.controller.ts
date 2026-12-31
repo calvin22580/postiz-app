@@ -3,8 +3,9 @@
 // OURS_POST_RESULTS=true, except the status, which says it is off.
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Organization } from '@prisma/client';
+import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
+import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PostResultsDto } from '@gitroom/nestjs-libraries/ours/post-results/dtos/post.results.dto';
 import { PostResultsService } from '@gitroom/nestjs-libraries/ours/post-results/post.results.service';
 
@@ -19,7 +20,7 @@ export class PostResultsController {
   }
 
   @Get('/')
-  overview(@GetOrgFromRequest() org: Organization, @Query() query: PostResultsDto) {
-    return this._postResultsService.overview(org.id, query);
+  overview(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Query() query: PostResultsDto) {
+    return this._postResultsService.overview(org.id, query, new Date(), user.timezoneName);
   }
 }

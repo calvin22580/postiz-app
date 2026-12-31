@@ -1714,6 +1714,8 @@ Code: `libraries/nestjs-libraries/src/ours/post-results/`,
 `apps/backend/src/ours/post.results.controller.ts`,
 `apps/frontend/src/ours/post-results/`.
 
+- Days are the signed-in person's own (`User.timezoneName`), as in the calendar, and
+  `OURS_DEFAULT_TIMEZONE`'s for someone who never chose.
 - One menu entry for results: while this is on, "What worked" leaves the menu and
   is a tab beside it (`results.tabs.tsx`). Another results page joins with one
   line there.
