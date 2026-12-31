@@ -29,6 +29,7 @@ import {
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ReconnectFeature } from '@gitroom/frontend/components/launches/reconnect.suggested';
 import { answered } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-28)
+import { useFreshCalendar } from '@gitroom/frontend/ours/calendar/calendar.fresh'; // OURS (2026-12-27): fresh while a post goes out
 import { expandPostsList, expandPosts } from '@gitroom/helpers/utils/posts.list.minify';
 extend(isoWeek);
 extend(weekOfYear);
@@ -398,6 +399,7 @@ export const CalendarWeekProvider: FC<{
   const reloadCalendarView = useCallback(() => {
     calendarReloading(Promise.all([mutateCalendar(), mutateList()])); // OURS (2026-12-22): a card held while it saves waits for this reload (QA R14-003)
   }, [mutateCalendar, mutateList]);
+  useFreshCalendar(filters.display === 'list' ? listPosts : posts, reloadCalendarView, filters.display === 'list' ? `/posts-list-${listParams}` : `/posts-${params}`); // OURS (2026-12-27): asks again while a post is going out
 
   // Determine loading state based on current view
   const loading = filters.display === 'list' ? listIsLoading : calendarIsLoading;

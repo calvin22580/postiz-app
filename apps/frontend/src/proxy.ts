@@ -13,7 +13,7 @@ import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-
 import { checkoutLogin, planToStart, trialPlanPage } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns. OURS (2026-12-27): a plan pressed on our website while signed in
 import { assistantsLogin } from '@gitroom/frontend/ours/sign-in/connect.return'; // OURS (2026-12-14): signed-out AI assistant returns
 import { upstreamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24): our own team invitations replace upstream's
-import { signedOutSettingsLogin } from '@gitroom/frontend/ours/sign-in/settings.login'; // OURS (2026-12-24): signed-out settings links
+import { signedOutPageLogin, signedOutSettingsLogin } from '@gitroom/frontend/ours/sign-in/settings.login'; // OURS (2026-12-24): signed-out settings links. OURS (2026-12-27): and any other page of the app
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
@@ -113,7 +113,7 @@ export async function proxy(request: NextRequest) {
   const org = upstreamInvitesOn() && nextUrl.searchParams.get('org'); // OURS (2026-12-24): one of upstream's invitation links is just a link; ours open /join-team
   const url = new URL(nextUrl).search;
   if (!nextUrl.pathname.startsWith('/auth') && !authCookie) {
-    const settingsLogin = signedOutSettingsLogin(nextUrl, process.env); if (settingsLogin) return NextResponse.redirect(settingsLogin); // OURS (2026-12-24): a settings link opens sign-in, then Settings, not an empty GitHub return (QA R29-002, R30-001)
+    const settingsLogin = signedOutSettingsLogin(nextUrl, process.env) || (!org && signedOutPageLogin(nextUrl)); if (settingsLogin) return NextResponse.redirect(settingsLogin); // OURS (2026-12-24): a settings link opens sign-in, then Settings, not an empty GitHub return (QA R29-002, R30-001)
     const providers = ['google', 'settings'];
     const findIndex = providers.find((p) => nextUrl.href.indexOf(p) > -1);
     const additional = !findIndex

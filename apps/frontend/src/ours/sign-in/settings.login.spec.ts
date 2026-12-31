@@ -1,7 +1,7 @@
 // OURS (2026-12-24): QA R29-002, a signed-out settings link opened an empty
 // /auth?provider=GITHUB page. Addresses and codes below are made up.
 import { describe, expect, it } from 'vitest';
-import { oauthSignInShown, signedOutSettingsLogin } from './settings.login';
+import { oauthSignInShown, signedOutPageLogin, signedOutSettingsLogin } from './settings.login';
 import { CONNECTION_LOST, SERVER_UNAVAILABLE, unusableAnswer } from './connection.lost';
 
 const at = (path: string) => new URL(path, 'https://app.example.test');
@@ -65,6 +65,17 @@ describe('a signed-out settings link', () => {
     expect(oauthSignInShown({ IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: 'false' })).toBe(true);
     expect(oauthSignInShown({ IS_GENERAL: 'true', POSTIZ_GENERIC_OAUTH: '' })).toBe(false);
   });
+});
+
+it('opens the sign-in form, not the trial form, for any other page of the app', () => {
+  const open = (path: string) => signedOutPageLogin(at(path))?.toString() ?? null;
+  for (const path of ['/launches', '/launches?display=list', '/media', '/no-such-page']) {
+    expect(open(path)).toBe('https://app.example.test/auth/login');
+  }
+  // upstream's: the front page, and every address it reads as a return
+  for (const path of ['/', '/?utm_source=x', '/integrations/social/youtube?code=x', '/launches?utm_source=google', '/settings?code=x']) {
+    expect(open(path)).toBeNull();
+  }
 });
 
 // second review: only the API's own two answers go to upstream's handling
