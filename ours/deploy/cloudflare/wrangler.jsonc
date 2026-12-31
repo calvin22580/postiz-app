@@ -122,8 +122,8 @@
     // Photos to posts: the owner drops in photos, one press writes and
     // schedules a post for each. Needs ANTHROPIC_API_KEY on the Worker and
     // PHOTO_POSTS_CONFIRMED=true on the deploy command. Switching on, the check
-    // on release day and going back: ours/docs/photo-posts.md.
-    "OURS_PHOTO_POSTS": "true",
+    // on release day and going back: ours/docs/photo-posts.md. Off: this line
+    // is left out, with no key and no confirmation. Not "false", which is refused.
     // App emails (password resets, activation, notifications) go through
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
