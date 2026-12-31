@@ -1,7 +1,7 @@
 // OURS (2026-12-22): a post saved while the scheduler can't be reached.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WorkflowNotFoundError } from '@temporalio/client';
-import { endRepeats, keepStarting } from './post.run';
+import { endRepeats, keepStarting, pokeRepeat } from './post.run';
 import { POST_WORKFLOW } from './send.outcome';
 
 const describeRun = vi.fn();
@@ -112,4 +112,17 @@ it('ends the series a repeating post had before it was saved again, and no other
   expect(signalWithStart).not.toHaveBeenCalled();
   await minutes(1);
   expect(signalWithStart).toHaveBeenCalledTimes(1);
+});
+
+it('tells every run of ours that a repeating post was moved, and never fails the save', async () => {
+  const signal = vi.fn().mockRejectedValueOnce(new WorkflowNotFoundError('just ended', 'post', undefined)).mockResolvedValue(undefined);
+  getHandle.mockReturnValue({ signal });
+  list.mockReturnValue([
+    { workflowId: 'post_a', type: POST_WORKFLOW }, { workflowId: 'post_a_old', type: 'postWorkflowV113' }, { workflowId: 'post_a_x', type: 'oursPostWorkflowV1' },
+  ]);
+  await pokeRepeat(temporal, 'a');
+  expect(getHandle.mock.calls).toEqual([['post_a'], ['post_a_x']]);
+  expect(signal.mock.calls).toEqual([['poke'], ['poke']]);
+  list.mockImplementation(() => { throw new Error('unavailable'); });
+  await expect(pokeRepeat(temporal, 'a')).resolves.toBeUndefined();
 });

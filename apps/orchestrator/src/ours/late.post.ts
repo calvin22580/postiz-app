@@ -16,9 +16,9 @@ type Root = Pick<Post, 'id' | 'organizationId' | 'state' | 'intervalInDays' | 'p
 const DAY = 24 * 60 * 60 * 1000;
 
 // A date the owner has only just saved is a decision, however old it is. A
-// repeating post waits for its next date instead (reanchorInterval).
+// repeating post waits for its next date instead (atNextRepeat).
 const missed = ({ state, intervalInDays, publishDate, updatedAt }: Root) =>
-  state === 'QUEUE' && !intervalInDays &&
+  state === 'QUEUE' && !((intervalInDays ?? 0) > 0) &&
   Date.now() - Math.max(+new Date(publishDate), +new Date(updatedAt || 0)) > LATE_MS;
 
 // The owner is told first: once the post is marked failed nothing finds it

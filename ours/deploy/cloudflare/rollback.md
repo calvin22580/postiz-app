@@ -79,8 +79,9 @@ The gate refuses a rollback deploy whose `vars` don't match the lock, which is
 the intended stop.
 
 <!-- OURS (2026-12-22): posts now run on our own workflow. -->
-**Once posts run on our own workflow** (`oursPostWorkflowV1`), fix forward
-instead of going back past the commit that added it. Older code doesn't know
+**Once posts run on our own workflow** (`oursPostWorkflowV1`, and
+`oursPostWorkflowV2` since repeating posts follow the clocks), fix forward
+instead of going back past the commit that added either. Older code doesn't know
 that workflow, so every post saved since stays unsent until newer code is
 live again, and its hourly search doesn't help while the run exists. Posts
 then more than two hours late are held back, and their owners are told.
@@ -93,7 +94,8 @@ If going back can't be avoided, hand the posts over once the old code is live
    Look for each on its channel. Move it to draft if it is there, because the
    old code would send it again.
 2. End the runs the old code can't read:
-   `temporal workflow terminate --query 'WorkflowType="oursPostWorkflowV1" AND ExecutionStatus="Running"' --reason "rolled back" --yes`.
+   `temporal workflow terminate --query 'WorkflowType IN ("oursPostWorkflowV1", "oursPostWorkflowV2") AND ExecutionStatus="Running"' --reason "rolled back" --yes`.
+   Going back only to code that has V1, end just the V2 runs.
 3. The old hourly search then sends each post up to an hour after its time.
    One that is moved or saved again in the calendar goes out on time. The
    search only reaches back two days, so list the posts it can't see:

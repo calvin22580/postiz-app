@@ -2197,6 +2197,18 @@ describe('hosted first-five code attempts', () => {
     await expect(f.complete()).resolves.toEqual({ created: true });
   });
 
+  it('doesn’t send it again to an address that has an account by then', async () => {
+    const logs = quiet();
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '2');
+    const f = setup();
+    f.sendEmail.mockRejectedValueOnce(Object.assign(new Error('connection refused'), { syscall: 'connect' }));
+    vi.mocked(timer).mockImplementationOnce(async () => { f.seed({ activated: true }); return undefined as never; });
+    await expect(f.send()).resolves.toEqual({ sent: true });
+    await settle();
+    expect(f.sendEmail).toHaveBeenCalledTimes(1);
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+  });
+
   it('never charges recovery mail to verification attempts', async () => {
     quiet();
     const f = setup();

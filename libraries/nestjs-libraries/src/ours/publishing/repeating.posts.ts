@@ -7,22 +7,10 @@
 // (the stored date stays in `actualDate`, as in `getPosts`, so the editor opens
 // the post as saved); a failed one stays at the date it failed on. Published
 // stays as upstream has it: the posts that went out, never a date still to come.
-import dayjs, { Dayjs } from 'dayjs';
-import utc from 'dayjs/plugin/utc';
 import { State } from '@prisma/client';
 import type { PostListStateFilter } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.list.dto';
+import { repeatFrom } from '@gitroom/nestjs-libraries/ours/publishing/repeat.dates';
 import { listDateWindow } from '@gitroom/nestjs-libraries/ours/publishing/list.window';
-
-dayjs.extend(utc);
-
-// The first occurrence on or after `from` of a post first dated `firstDate`
-// that repeats every `intervalInDays` days: the same rule as upstream's calendar
-// expansion (`getPosts`), so List and Week agree on the dates.
-export function occurrenceFrom(firstDate: Dayjs, intervalInDays: number, from: Dayjs) {
-  if (!from.isAfter(firstDate)) return firstDate;
-  const skip = Math.ceil(from.diff(firstDate, 'day', true) / intervalInDays);
-  return firstDate.add(skip * intervalInDays, 'day');
-}
 
 type Row = { id: string; publishDate: Date; state?: State | string; intervalInDays?: number | null; [key: string]: any };
 type Where = Record<string, any>;
@@ -61,11 +49,11 @@ function windowed(where: Where, stateFilter: PostListStateFilter, now: Date): Wh
 // A repeating post at its next occurrence from now, with its stored date in
 // `actualDate`. A failed one has stopped (the workflow starts no next
 // occurrence), so it stays at the date it failed on, like other failed posts.
-function nextOccurrence<T extends Row>(row: T, now: Dayjs): T {
+function nextOccurrence<T extends Row>(row: T, now: Date, zone: string): T {
   if (row.state === State.ERROR) return row;
   return {
     ...row,
-    publishDate: occurrenceFrom(dayjs.utc(row.publishDate), row.intervalInDays!, now).toDate(),
+    publishDate: repeatFrom(row, zone, now),
     actualDate: row.publishDate,
   };
 }
@@ -77,7 +65,7 @@ function nextOccurrence<T extends Row>(row: T, now: Dayjs): T {
 // skip, take and order; `count` counts it. Only the page's share of the other
 // posts is read.
 export async function listWithRepeating<T extends Row>(
-  query: { where: Where; skip: number; limit: number; stateFilter: PostListStateFilter; orderDirection: Direction; now: Date },
+  query: { where: Where; skip: number; limit: number; stateFilter: PostListStateFilter; orderDirection: Direction; now: Date; zone: () => Promise<string> },
   find: (page: Page) => Promise<T[]>,
   count: (where: Where) => Promise<number>
 ): Promise<[T[], number]> {
@@ -89,11 +77,12 @@ export async function listWithRepeating<T extends Row>(
     return Promise.all([find({ where: listed, skip, take: limit, orderBy }), count(listed)]);
   }
 
-  const now = dayjs.utc(query.now);
-  const series = (rows: T[]) => rows
-    .filter((row) => (row.intervalInDays || 0) >= 1)
-    .map((row) => nextOccurrence(row, now))
-    .sort(byDateThenId);
+  const series = async (found: T[]) => {
+    const rows = found.filter((row) => (row.intervalInDays || 0) >= 1);
+    if (!rows.length) return rows;
+    const zone = await query.zone();
+    return rows.map((row) => nextOccurrence(row, query.now, zone)).sort(byDateThenId);
+  };
 
   // On the first page the other posts are the first `limit`, however many
   // repeating posts there are, so all three reads go at once.
@@ -106,7 +95,7 @@ export async function listWithRepeating<T extends Row>(
     return [merge(repeating, others, 0).slice(0, limit), total + repeating.length];
   }
 
-  const repeating = series(await find({ where: extra, orderBy }));
+  const repeating = await series(await find({ where: extra, orderBy }));
   // Each repeating post moves the other posts at most one place down, so the
   // page's other posts are among the `limit + repeating.length` that end at
   // `skip + limit`.

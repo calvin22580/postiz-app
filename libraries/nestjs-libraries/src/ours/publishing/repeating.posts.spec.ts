@@ -2,12 +2,11 @@
 // occurrence from now, and a repeating draft under Draft (QA R11-001). Before,
 // the list query left out every post with an interval, under every filter.
 import 'reflect-metadata';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
-import { listWithRepeating, occurrenceFrom } from './repeating.posts';
+import { listWithRepeating } from './repeating.posts';
+import { repeatFrom } from './repeat.dates';
 import { listDateWindow } from './list.window';
 import { LIST_ALL_NOTE } from '@gitroom/frontend/ours/calendar/list.filter.note';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
@@ -20,6 +19,7 @@ dayjs.extend(utc);
 type Row = Record<string, any>;
 const now = new Date('2026-12-22T09:00:00Z');
 const org = 'org-a';
+const zone = async () => 'Europe/London';
 
 // Just enough of Prisma's where, order, skip and take for the list queries.
 // Like PostgreSQL, rows of the same date come back in no set order unless the
@@ -61,7 +61,8 @@ function database(rows: Row[], shuffleTies = false) {
     return found.slice(args.skip || 0, args.take === undefined ? undefined : (args.skip || 0) + args.take);
   };
   const count = async (args: Row) => rows.filter((row) => matches(row, args.where)).length;
-  return { db: { model: { post: { findMany, count } } }, calls };
+  const findFirst = async () => ({ user: { timezoneName: 'Europe/London' } });
+  return { db: { model: { post: { findMany, count }, userOrganization: { findFirst } } }, calls };
 }
 
 async function list(rows: Row[], state: 'all' | 'scheduled' | 'draft' | 'published', page = 0, limit = 20, shuffleTies = false) {
@@ -146,7 +147,7 @@ describe('Calendar list with repeating posts (R11-001)', () => {
     const where = { OR: [{ customerId: 'c1' }, { customerId: null }], organizationId: org, intervalInDays: null };
     const calls: Row[] = [];
     await listWithRepeating(
-      { where, skip: 0, limit: 20, stateFilter: 'all', orderDirection: 'asc', now },
+      { where, skip: 0, limit: 20, stateFilter: 'all', orderDirection: 'asc', now, zone },
       async (page) => { calls.push(page); return []; },
       async (counted) => { calls.push({ counted }); return 0; }
     );
@@ -206,7 +207,7 @@ describe('Pages of the list with repeating posts', () => {
     const waiting: (() => void)[] = [];
     const hold = <T>(name: string, value: T) => new Promise<T>((resolve) => { started.push(name); waiting.push(() => resolve(value)); });
     const result = listWithRepeating(
-      { where: {}, skip: 0, limit: 20, stateFilter: 'all', orderDirection: 'asc', now },
+      { where: {}, skip: 0, limit: 20, stateFilter: 'all', orderDirection: 'asc', now, zone },
       (page) => hold(page.where.intervalInDays ? 'repeating' : 'page', [] as Row[]),
       () => hold('count', 0)
     );
@@ -219,7 +220,7 @@ describe('Pages of the list with repeating posts', () => {
   it('reads only the page and the repeating posts, not every earlier post', async () => {
     const calls: Row[] = [];
     await listWithRepeating(
-      { where: {}, skip: 40, limit: 20, stateFilter: 'all', orderDirection: 'asc', now },
+      { where: {}, skip: 40, limit: 20, stateFilter: 'all', orderDirection: 'asc', now, zone },
       async (page) => { calls.push(page); return calls.length === 1 ? repeats : []; },
       async () => 0
     );
@@ -231,17 +232,11 @@ describe('Pages of the list with repeating posts', () => {
 
 describe('Next occurrence', () => {
   it('is the first date until it passes, then the next one on the grid', () => {
-    const first = dayjs.utc('2026-12-16T11:30:00Z');
-    expect(occurrenceFrom(first, 7, dayjs.utc('2026-12-10T00:00:00Z')).toISOString()).toBe('2026-12-16T11:30:00.000Z');
-    expect(occurrenceFrom(first, 7, first).toISOString()).toBe('2026-12-16T11:30:00.000Z');
-    expect(occurrenceFrom(first, 7, dayjs.utc('2026-12-16T11:31:00Z')).toISOString()).toBe('2026-12-23T11:30:00.000Z');
-    expect(occurrenceFrom(first, 7, dayjs.utc('2026-12-23T11:30:00Z')).toISOString()).toBe('2026-12-23T11:30:00.000Z');
-  });
-
-  it("leaves upstream's calendar expansion (getPosts) as upstream wrote it", () => {
-    const repository = readFileSync(join(__dirname, '../../database/prisma/posts/posts.repository.ts'), 'utf8');
-    expect(repository).not.toContain('occurrenceFrom');
-    expect(repository).toContain('occurrence = firstDate.add(skip * post.intervalInDays, \'day\');');
+    const next = (from: string) => repeatFrom({ publishDate: '2026-12-16T11:30:00Z', intervalInDays: 7 }, 'Europe/London', new Date(from)).toISOString();
+    expect(next('2026-12-10T00:00:00Z')).toBe('2026-12-16T11:30:00.000Z');
+    expect(next('2026-12-16T11:30:00Z')).toBe('2026-12-16T11:30:00.000Z');
+    expect(next('2026-12-16T11:31:00Z')).toBe('2026-12-23T11:30:00.000Z');
+    expect(next('2026-12-23T11:30:00Z')).toBe('2026-12-23T11:30:00.000Z');
   });
 
   it("is the same date Week shows first from now", async () => {

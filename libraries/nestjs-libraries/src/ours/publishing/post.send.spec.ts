@@ -329,6 +329,16 @@ describe('a post the owner changed at the last moment', () => {
     expect(state()).toBe('PREPARING');
   });
 
+  it('leaves a repeat that was moved since to our own workflow, and sends it for the frozen ones', async () => {
+    const { publishDate } = Object.assign(db.posts[0], { state: 'PUBLISHED', intervalInDays: 7 });
+    const post = { id: 'root', group: 'g', publishDate };
+    db.posts[0].publishDate = new Date(+publishDate + 6 * HOUR);
+    expect(await outcome(send(publish, 'post', provider, post))).toBe('withdrawn');
+    expect(web).not.toHaveBeenCalled();
+    start('run', 'postWorkflowV113', 'post_root_older');
+    expect(await outcome(send(publish, 'post', provider, post))).toBe('sent');
+  });
+
   it('is not sent when a change lands between the last look and the request', async () => {
     const { updateMany } = db.post;
     db.post.updateMany = async (args: any) => {

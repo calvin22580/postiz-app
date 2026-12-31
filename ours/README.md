@@ -350,7 +350,7 @@ server whether it is there, at most every 15 to 30 seconds however many ask:
   provider check worked for the first time since the app started".
 - With a code allowance (`OURS_TRIAL_CODE_CAP`, or the first-five wave), a
   sign-up code that fails after that is sent again after 5, 20 and 60 seconds,
-  unless it may have arrived.
+  unless it may have arrived or was refused for good (SMTP 550 to 559).
 - The scheduler keeps every other email and tries again for 24 hours, after 1
   minute at first and then up to every 15 (`email.delivery.ts` in
   `apps/orchestrator/src/ours`). That is only when the email was certainly
@@ -362,7 +362,7 @@ A mail server that lets us sign in but refuses every email (such as over a
 daily limit) counts as there, so those screens still say "sent".
 
 Nobody is emailed about an email outage, of course: look for "The email
-provider can't be reached" in the backend's log, or "check has not worked
+provider can’t be reached" in the backend's log, or "check has not worked
 since the app started", such as with a wrong password from the start.
 
 ## Team invitations (off by default)
@@ -708,13 +708,28 @@ missing without a word. Our code for this sits in
 - **Posts in several parts** (stories, albums, threads in one call). Once a
   part is live, a failure of the rest says so, and never that the post didn't go
   out. A provider without `sending` calls `partSent()` after each part.
-- **Our workflow** (`ours/post.workflow.v1.ts`, started through `POST_WORKFLOW`
+- **Our workflow** (`ours/post.workflow.v2.ts`, started through `POST_WORKFLOW`
   in `send.outcome.ts`). It replaces upstream's `postWorkflowV113` for posts
   saved from now on. Runs that started on an older version finish on it, and
   their sends use the same record. A repeating post moves to ours when its
   owner next saves it, or when the hourly search finds it without a run.
   Saving a repeating post ends its old series. If the scheduler can't be
   reached at that moment, that happens as soon as it is back (`post.run.ts`).
+- **Repeating posts and the clocks** (`repeat.dates.ts`, asked by the calendar,
+  the list and the workflow alike). A repeating post keeps its time of day: each
+  date is the first one's time, that many days later, in the time zone the
+  organisation's owner chose in Settings, or `OURS_DEFAULT_TIMEZONE`. Upstream
+  and our V1 counted days of 24 hours, an hour out once the clocks change. When
+  the owner moves a series with "just update", its waiting run is told
+  (`pokeRepeat` in `post.run.ts`) and asks for the next date again. In case it
+  wasn't, it also asks once a day and before it sends (a run on V1 only then). A series goes out at most
+  once a day: moved to later on a day it already went out, it starts the next.
+  A series that began on V1 moves to V2 at its next date (`repeat.run.ts` in the
+  orchestrator), so V1 stays registered but starts nothing new. A series last
+  saved before 22/12/2026 still runs on upstream's `postWorkflowV113`, whose
+  sends would be an hour later than the calendar shows from 28/03/2027. Before
+  then, list the running `postWorkflowV1*` runs with an id like `post_<id>_…`
+  and have those posts saved again, which starts them on ours.
 - **Late posts** (`late.post.ts`). A one-off post more than two hours late (for
   example after a long outage) is not sent. It is marked as failed and the owner is told.
   A repeating post skips that date and carries on with the next.
