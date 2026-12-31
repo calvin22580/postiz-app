@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ErasureRepository, storedFileName } from './erasure.repository';
 
-// An in-memory stand-in for the five tables, answering the where clauses
-// filesUsedElsewhere sends: organisation is not X, any column ends with one
-// of the names.
+// An in-memory stand-in for the eight tables, answering the where clauses
+// filesUsedElsewhere sends: organisation is not X (or any), any column ends
+// with one of the names or, for a post or a set, contains it.
 type Row = Record<string, string | null> & { organizationId: string };
 const table = (rows: Row[], orgOf: (row: Row) => string = (r) => r.organizationId) => ({
   findMany: vi.fn(async ({ where, select }: any) => {
@@ -11,9 +11,9 @@ const table = (rows: Row[], orgOf: (row: Row) => string = (r) => r.organizationI
     return rows
       .filter((row) => orgOf(row) !== notOrg)
       .filter((row) =>
-        (where.OR as Record<string, { endsWith: string }>[]).some((cond) => {
-          const [column, { endsWith }] = Object.entries(cond)[0];
-          return !!row[column]?.endsWith(endsWith);
+        (where.OR as Record<string, { endsWith?: string; contains?: string }>[]).some((cond) => {
+          const [column, { endsWith, contains }] = Object.entries(cond)[0];
+          return endsWith ? !!row[column]?.endsWith(endsWith) : !!row[column]?.includes(contains!);
         })
       )
       .map((row) => Object.fromEntries(Object.keys(select).map((k) => [k, row[k] ?? null])));
@@ -21,7 +21,7 @@ const table = (rows: Row[], orgOf: (row: Row) => string = (r) => r.organizationI
 });
 
 const repository = (data: {
-  media?: Row[]; drafts?: Row[]; clippings?: Row[]; clips?: Row[]; channels?: Row[];
+  media?: Row[]; drafts?: Row[]; clippings?: Row[]; clips?: Row[]; channels?: Row[]; photos?: Row[]; posts?: Row[]; sets?: Row[];
 }) => {
   const tables = {
     media: table(data.media || []),
@@ -29,9 +29,12 @@ const repository = (data: {
     clipping: table(data.clippings || []),
     clippingClip: table(data.clips || []),
     integration: table(data.channels || []),
+    oursPhoto: table(data.photos || []),
+    post: table(data.posts || []),
+    sets: table(data.sets || []),
   };
-  const upstream = { model: { media: tables.media, clipping: tables.clipping, clippingClip: tables.clippingClip, integration: tables.integration } };
-  const ours = { model: { oursCaptionDraft: tables.oursCaptionDraft } };
+  const upstream = { model: { media: tables.media, clipping: tables.clipping, clippingClip: tables.clippingClip, integration: tables.integration, post: tables.post, sets: tables.sets } };
+  const ours = { model: { oursCaptionDraft: tables.oursCaptionDraft, oursPhoto: tables.oursPhoto } };
   return { repo: new ErasureRepository({} as never, upstream as never, ours as never), tables };
 };
 
@@ -53,15 +56,27 @@ describe('files another organisation uses', () => {
       clippings: [{ organizationId: 'o3', thumbnail: BUCKET + 'c.png' }],
       clips: [{ organizationId: 'o3', path: null, thumbnail: BUCKET + 'd.png' }],
       channels: [{ organizationId: 'o4', picture: BUCKET + 'e.png' }],
+      photos: [{ organizationId: 'o4', originalPath: BUCKET + 'x.png', editedPath: BUCKET + 'f.png' }],
+      posts: [
+        { organizationId: 'o4', image: JSON.stringify([{ path: BUCKET + 'g.png' }]), settings: null },
+        { organizationId: 'o4', image: null, settings: JSON.stringify({ thumbnail: { path: BUCKET + 'h.png' } }) },
+        { organizationId: 'o4', content: `<img src="${BUCKET}i.png">` },
+      ],
+      sets: [{ organizationId: 'o4', content: JSON.stringify({ posts: [{ image: [{ path: BUCKET + 'j.png' }] }] }) }],
     });
-    const asked = ['a', 'b', 'c', 'd', 'e', 'mine', 'free'].map((n) => BUCKET + n + '.png');
+    const asked = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'mine', 'free'].map((n) => BUCKET + n + '.png');
     const used = await repo.filesUsedElsewhere('o1', asked);
-    expect([...used].sort()).toEqual(['a', 'b', 'c', 'd', 'e'].map((n) => BUCKET + n + '.png'));
+    expect([...used].sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((n) => BUCKET + n + '.png'));
     // never looks at the organisation being erased
     for (const t of Object.values(tables)) {
       const where = t.findMany.mock.calls[0][0].where;
       expect(where.organizationId?.not ?? where.clipping?.organizationId?.not).toBe('o1');
     }
+  });
+
+  it('finds a file anyone points at when no organisation is named', async () => {
+    const { repo } = repository({ media: [{ organizationId: 'o1', path: BUCKET + 'mine.png', thumbnail: null }] });
+    expect([...(await repo.filesUsedElsewhere(undefined, [BUCKET + 'mine.png', BUCKET + 'free.png']))]).toEqual([BUCKET + 'mine.png']);
   });
 
   it('counts an address without a file name as used, so it is never removed', async () => {

@@ -2276,6 +2276,26 @@ model OursErasure {
   @@map("ours_erasure")
 }
 
+// Stored files that should be gone (27/12/2026): ones that couldn't be removed,
+// and the channel pictures of an account that closes. The erasure sweep tries
+// them until they are. The row they belonged to is
+// deleted or scrubbed by then, so this is the only record of where they are.
+// Kept when an organisation is erased, until the file is gone. Holds only the
+// file's address, a random name.
+model OursFileRemoval {
+  id             String   @id @default(uuid())
+  organizationId String
+  path           String   @unique
+  // the last try
+  triedAt        DateTime @default(now())
+  // set when that try left it, because something still used it
+  inUse          Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([triedAt])
+  @@map("ours_file_removal")
+}
+
 // Content engine E1 (21/11/2026): what owners do with the posts we write,
 // kept as a plain log so later milestones can learn each brand's style from
 // it (ours/docs/content-engine.md). Written by code, never by AI. Holds the

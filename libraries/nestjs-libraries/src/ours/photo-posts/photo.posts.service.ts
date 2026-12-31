@@ -1090,7 +1090,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         // or in the moment that took
         if (photo.copy.id !== photo.id && (await isClosed())) {
           await this._graphicService.removeFromMediaLibrary(batch.organizationId, photo.copy.id);
-          await this._photoStorage.remove(photo.copy.path);
+          await this._photoStorage.remove(batch.organizationId, photo.copy.path);
           throw new NotOurs();
         }
       }
