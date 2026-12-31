@@ -37,6 +37,7 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  isLearnedFact,
   isRealChannelPostsEnabled,
   isSeasonalFact,
   longDate,
@@ -82,6 +83,7 @@ import {
   NO_GRAPHIC,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { ChargedPostsService } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.service';
 import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
@@ -253,6 +255,7 @@ export class CaptionService {
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService,
     private _calendar?: CalendarRepository,
+    private _businessFactService?: BusinessFactService,
     private _charged?: ChargedPostsService
   ) {}
 
@@ -297,7 +300,7 @@ export class CaptionService {
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
     return {
-      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts)),
+      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts), await this.factsToCheck(orgId, week, drafts, profile?.fields as ProfileFields | undefined)),
       nextWeekStart: nextWeek,
     };
   }
@@ -342,16 +345,18 @@ export class CaptionService {
         400
       );
     }
-    const facts = factsFromProfile(profile.fields);
-    if (!hasEnoughToWrite(facts)) {
+    const tz = captionTimezone();
+    const weekStart = nextWeekStart(tz);
+    const days = postingDates(weekStart);
+    const facts = await this.factsFor(orgId, profile.fields, days[days.length - 1], days[0]);
+    // the demo writer only uses the profile
+    if (!hasEnoughToWrite(captionWriterName() === 'demo' ? facts.filter((f) => !isLearnedFact(f)) : facts)) {
       throw new HttpException(
         'Add your business name and what you do or offer to your profile first.',
         400
       );
     }
 
-    const tz = captionTimezone();
-    const weekStart = nextWeekStart(tz);
     // OURS (2026-12-14): refuse an out-of-scope week before taking a plan unit.
     if (captionBudgetOn()) {
       try {
@@ -948,7 +953,7 @@ export class CaptionService {
     const week = await this._captionRepository.getWeek(orgId, draft.weekId);
     const local = dayjs(draft.scheduledFor).tz(week?.timezone || captionTimezone());
     const facts = [
-      ...factsFromProfile(fields),
+      ...(await this.factsFor(orgId, fields, local.format('YYYY-MM-DD'), local.format('YYYY-MM-DD'))),
       ...(week ? await this.seasonalFacts(orgId, week.weekStart) : []),
     ];
     // Milestone 7: one rewrite from the plan's monthly allowance, on top of
@@ -1272,6 +1277,30 @@ export class CaptionService {
     }
   }
 
+  // The profile's facts and, with business learning, what the owner confirmed
+  // or turned down, for posts from one day until another.
+  private async factsFor(orgId: string, fields: ProfileFields, goodUntil?: string, from?: string): Promise<CaptionFact[]> {
+    const facts = factsFromProfile(fields);
+    return (await this._businessFactService?.forPosts(orgId, facts, goodUntil, from)) ?? facts;
+  }
+
+  // What each post the owner edited is checked against: the facts for its own
+  // day, and those its week was written from, which say how long a closure lasts.
+  private async factsToCheck(orgId: string, week: StoredCaptionWeek, drafts: StoredCaptionDraft[], fields?: ProfileFields) {
+    const facts = new Map<string, CaptionFact[]>();
+    const edited = drafts.filter((d) => d.editedAt);
+    if (!fields || !edited.length) return facts;
+    const dates = postingDates(week.weekStart);
+    const ofWeek = await this.factsFor(orgId, fields, dates[dates.length - 1], dates[0]);
+    const ofDay = new Map<string, CaptionFact[]>();
+    for (const d of edited) {
+      const day = dayjs(d.scheduledFor).tz(week.timezone || captionTimezone()).format('YYYY-MM-DD');
+      if (!ofDay.has(day)) ofDay.set(day, await this.factsFor(orgId, fields, day, day));
+      facts.set(d.id, [...ofWeek, ...ofDay.get(day)!]);
+    }
+    return facts;
+  }
+
   // Content engine E2: the Checker passes, fixes or drops each caption before
   // the hard rules. If the check itself fails, the captions go on to the hard
   // rules unchanged: those still run, and the owner still approves each post.
@@ -1325,10 +1354,10 @@ export class CaptionService {
     profile?: { fields: unknown; updatedAt: Date | string } | null,
     calendar: Map<string, CalendarPost> = new Map(),
     drawnFrom: GraphicSource | null = null,
-    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map()
+    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map(),
+    factsToCheck: Map<string, CaptionFact[]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
-    const profileFacts = fields ? factsFromProfile(fields) : [];
     // OURS (2026-12-14): the supervised writing budget never permits rewrites.
     const maxRewrites = captionBudgetOn() ? 0 : MAX_REWRITES;
     const photoOf = (d: StoredCaptionDraft) => (d.photoId ? photos.get(d.photoId) || null : null);
@@ -1386,7 +1415,7 @@ export class CaptionService {
           d.editedAt && fields
             ? unsupportedDetails(
                 withoutCitedDates(d.text, ((d.facts || []) as unknown as CaptionFact[]).filter(isSeasonalFact)),
-                profileFacts
+                factsToCheck.get(d.id) || []
               )
             : [],
         graphic: {

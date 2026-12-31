@@ -7,6 +7,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
   CAPTION_PLATFORMS,
+  CaptionFact,
   CaptionPlatform,
   captionTimezone,
   factsFromProfile,
@@ -103,6 +104,10 @@ describe('caption plan', () => {
     expect(toneFromProfile(emptyFields())).toBe('friendly, clear and professional');
     expect(hasEnoughToWrite(FACTS)).toBe(true);
     expect(hasEnoughToWrite(FACTS.filter((f) => f.field !== 'businessName'))).toBe(false);
+    // or what they do is among their own answers
+    const name = { id: 'businessName.0', field: 'businessName' as const, value: 'Paws' };
+    expect(hasEnoughToWrite([name])).toBe(false);
+    expect(hasEnoughToWrite([name, { id: 'learned.a', field: 'learned', value: 'Dog grooming in Leeds' }])).toBe(true);
   });
 });
 
@@ -483,8 +488,10 @@ const makeService = () => {
     summaries: vi.fn(async (): Promise<any[]> => []),
     photoForPost: vi.fn(async (): Promise<any> => null),
   };
-  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never);
-  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos };
+  // Business learning: only the profile's facts unless a test adds some
+  const learned = { forPosts: vi.fn(async (_org: string, facts: CaptionFact[], _goodUntil?: string | null) => facts) };
+  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never, undefined, learned as never);
+  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos, learned };
 };
 
 describe('CaptionService.runWriting', () => {
@@ -1421,6 +1428,29 @@ describe('CaptionService review', () => {
     expect(edited.rewritesLeft).toBe(MAX_REWRITES);
   });
 
+  it('checks the owner’s wording against the facts for that day and that week', async () => {
+    const { service, repo } = makeService();
+    const forPosts = vi.fn(async (_org: string, facts: object[], goodUntil?: string | null, from?: string) => [
+      ...facts,
+      { id: 'learned.a', field: 'learned', value: from === '2030-01-07' ? 'Closed (only until 9 January 2030)' : `Two for one on ${goodUntil}` },
+    ]);
+    Object.assign(service, { _businessFactService: { forPosts } });
+    repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', startedAt: new Date() } as never);
+    repo.getDrafts.mockResolvedValue([
+      draft({ id: 'a', text: 'We are closed until 9 January 2030.', editedAt: new Date() }),
+      draft({ id: 'b', text: 'Closed until 12 January.', editedAt: new Date(), scheduledFor: new Date('2030-01-08T23:30:00Z') }),
+      draft({ id: 'c' }),
+    ] as never);
+    const { week } = await service.getWeek('org-1');
+    expect(week!.captions.map((c) => c.notInProfile)).toEqual([[], ['12'], []]);
+    // the week once, and each day once
+    expect(forPosts.mock.calls.map(([, , goodUntil, from]) => [from, goodUntil])).toEqual([['2030-01-07', '2030-01-11'], ['2030-01-08', '2030-01-08']]);
+    repo.getDrafts.mockResolvedValue([draft()] as never);
+    forPosts.mockClear();
+    await service.getWeek('org-1');
+    expect(forPosts).not.toHaveBeenCalled();
+  });
+
   it('shows no rewrites whenever a supervised budget blocks the action', async () => {
     const { service, repo } = makeService();
     repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY' } as never);
@@ -1485,6 +1515,17 @@ describe('CaptionService review', () => {
       // the version before it, so the owner can go back
       previous: { text: draft().text, facts: draft().facts, editedAt: null },
     });
+  });
+
+  it('writes from what is still true on the day a post is for, not only today', async () => {
+    const { service, repo, learned } = makeService();
+    const dogs = { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' } as CaptionFact;
+    learned.forPosts.mockImplementation(async (_org, facts) => [...facts, dogs]);
+    repo.getDraft.mockResolvedValue(draft());
+    const writer = rewriter('Sourdough loaves, baked by Harbour Lane Bakery. Pop in and say hello.');
+    await service.rewrite('org-1', 'd1', undefined, writer);
+    expect(learned.forPosts.mock.lastCall?.slice(2)).toEqual(['2030-01-08', '2030-01-08']);
+    expect(writer.rewrite).toHaveBeenCalledWith(expect.objectContaining({ facts: expect.arrayContaining([dogs]) }));
   });
 
   it('keeps the version from before the first rewrite, so two rewrites can still go back to the original', async () => {
@@ -1801,8 +1842,22 @@ describe('platforms in a week (Milestone 7)', () => {
     }
   });
 
+  it('starts a week on what the owner confirmed alone only when the AI writes it', async () => {
+    const { service, repo, learned } = makeService();
+    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
+    Object.assign(repo, { claimWeek: vi.fn(async () => week) });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    learned.forPosts.mockResolvedValue([FACTS[0], { id: 'learned.a', field: 'learned', value: 'Dog grooming in Leeds' }]);
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    await expect(service.startWriting('org-1')).rejects.toMatchObject({ status: 400 });
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture');
+    await service.startWriting('org-1');
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+
   it('writes a one-platform plan’s week on its connected platform only', async () => {
-    const { service, repo, plans } = makeService();
+    const { service, repo, plans, learned } = makeService();
     plans.current.mockResolvedValue({ plan: { limits: { platforms: 1 } } });
     const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
     Object.assign(repo, { claimWeek: vi.fn(async () => week) });
@@ -1810,6 +1865,12 @@ describe('platforms in a week (Milestone 7)', () => {
     await service.startWriting('org-1');
     // the test org has a Sandbox channel and a Facebook Page
     expect(run.mock.calls[0][6]).toEqual(['facebook']);
+    // an offer that ends mid-week is no good for the whole week
+    expect(learned.forPosts.mock.lastCall?.[2]).toBe(
+      new Date(Date.parse(nextWeekStart(captionTimezone())) + (POSTING_DAYS.length - 1) * 24 * 3600 * 1000).toISOString().slice(0, 10)
+    );
+    // and a closure that is over before it starts doesn't matter
+    expect(learned.forPosts.mock.lastCall?.[3]).toBe(nextWeekStart(captionTimezone()));
 
     run.mockRestore();
     await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), null, ['facebook']);

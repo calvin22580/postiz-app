@@ -160,6 +160,9 @@ export class ErasureRepository {
       | 'oursFirstWeek'
       | 'oursFirstWeekAnswer'
       | 'oursPhoto'
+      | 'oursBusinessReading'
+      | 'oursBusinessFact'
+      | 'oursWritingSample'
       | 'oursPhotoBatch'
       | 'oursTeamInvite'
       | 'oursAutumnCustomer'
@@ -676,7 +679,9 @@ export class ErasureRepository {
     const org = { organizationId: orgId };
     const now = new Date();
 
-    // our own rows
+    // our own rows. The website read goes first: one that still runs then
+    // knows that it may keep nothing
+    await this._ours.model.oursBusinessReading.deleteMany({ where: org });
     await this._ours.model.oursCalendarSave.deleteMany({ where: org });
     await this._ours.model.oursPostSend.deleteMany({ where: org });
     await this._ours.model.oursPostPerformance.deleteMany({ where: org });
@@ -693,6 +698,8 @@ export class ErasureRepository {
     await this._ours.model.oursFirstWeek.deleteMany({ where: org });
     await this._ours.model.oursFirstWeekAnswer.deleteMany({ where: org });
     await this._ours.model.oursPhoto.deleteMany({ where: org });
+    await this._ours.model.oursBusinessFact.deleteMany({ where: org });
+    await this._ours.model.oursWritingSample.deleteMany({ where: org });
     await this._ours.model.oursPhotoBatch.deleteMany({ where: org });
     await this._ours.model.oursTeamInvite.deleteMany({ where: org });
     await this._ours.model.oursAdClick.deleteMany({ where: org });

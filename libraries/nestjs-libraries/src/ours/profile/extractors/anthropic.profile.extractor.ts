@@ -87,7 +87,8 @@ Return every claim in the claims list, with field set to the profile field it be
 Field guidance:
 ${PROFILE_FIELDS.map((f) => `- ${f.key}: ${f.hint}`).join('\n')}`;
 
-const escapeAttr = (s: string) => s.replace(/[<>"&]/g, '');
+// "Smith & Sons" stays as it is, or quoting it from a title would fail
+const escapeAttr = (s: string) => s.replace(/[<>"]/g, '');
 
 // The day they were read, so "closed until 5 January" gets the right year.
 export const buildUserMessage = (pages: ExtractorPage[], readOn: Date = new Date()) =>

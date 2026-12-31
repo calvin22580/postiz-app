@@ -19,8 +19,11 @@ export interface LearnedLesson {
   lesson: string;
   folder: 'voice' | 'phrases' | 'likes' | 'topics' | 'avoid';
   status: 'active' | 'tentative';
-  source: 'keeper' | 'owner';
+  // website: learned from how the owner writes already (ours/learning)
+  source: 'keeper' | 'website' | 'owner';
   examples: LessonExample[];
+  // what a website lesson was learned from; no address when they pasted it in
+  passages: { url?: string; quote: string }[];
   changedAt: string;
   offAt?: string;
 }

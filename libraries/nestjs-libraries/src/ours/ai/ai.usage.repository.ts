@@ -66,6 +66,14 @@ export class AiUsageRepository {
     if (count !== 1) throw new Error('Could not record caption usage.');
   }
 
+  async spentUsd(orgId: string, features: string[], from: Date) {
+    const { _sum } = await this._aiUsage.model.oursAiUsage.aggregate({
+      where: { organizationId: orgId, feature: { in: features }, createdAt: { gte: from } },
+      _sum: { costUsd: true },
+    });
+    return Number(_sum.costUsd || 0);
+  }
+
   async logUsage(
     orgId: string,
     body: TokenUsage & {
