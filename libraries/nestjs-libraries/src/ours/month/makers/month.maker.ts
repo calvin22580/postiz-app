@@ -1,0 +1,74 @@
+// OURS: the adapter between the hands-off month and whatever writes it. Three
+// makers follow it: our own steps on the Messages API
+// (anthropic.month.maker.ts), one Managed Agents session
+// (managed.month.maker.ts), and a labelled demo that needs no key
+// (demo.month.maker.ts). All three get the same facts and rules, and
+// monthProblems() checks whatever comes back.
+import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { Month, MonthFact, MonthPastPost, MonthPhoto, MonthPlatform, MonthRefusal } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
+
+export interface MonthMakerInput {
+  // whose month it is: its id, never sent to a model. Its times of day, and
+  // which dates it gets, are picked by it
+  business: string;
+  // everything the business has said about itself that the owner confirmed,
+  // and the UK dates that fall in the month
+  facts: MonthFact[];
+  tone: string;
+  // lessons on how the business sounds (brand memory). Never facts
+  voice: string[];
+  // its own earlier posts, for the voice only. Never facts
+  pastPosts?: MonthPastPost[];
+  // posts of ours the owner turned down, which never come back
+  refused?: MonthRefusal[];
+  // posts of ours that went down well with the owner or their followers: more
+  // like these, never the same again
+  liked?: string[];
+  // what earlier months were about, so this one doesn't repeat them
+  recentTitles?: string[];
+  // its own colour (#RRGGBB), which its drawings will use
+  colour?: string;
+  // the owner's own photos, which the month may use
+  photos?: MonthPhoto[];
+  platforms: MonthPlatform[];
+  // the month's first Monday, YYYY-MM-DD
+  from: string;
+}
+
+export interface MonthMakerOutput {
+  month: Month;
+  // what the checks still doubt, for the owner to look at
+  doubts: MonthProblem[];
+  // pieces left out because they broke a hard rule twice, and why
+  dropped: MonthProblem[];
+  // the writer's calls and the Checker's, which are logged as two features
+  usages: AiCallUsage[];
+  checkUsages: AiCallUsage[];
+  // cost not priced by tokens (a Managed Agents session's running time), in USD
+  extraCostUsd: number;
+  steps: { name: string; seconds: number; note?: string }[];
+}
+
+export interface MonthMaker {
+  readonly name: 'anthropic' | 'managed' | 'demo';
+  make(input: MonthMakerInput): Promise<MonthMakerOutput>;
+}
+
+// A call that was billed but failed still carries its usage, so it is logged.
+// ownerMessage is what the owner may see, when the message itself is for us.
+export class MonthMakerError extends Error {
+  constructor(
+    message: string,
+    public usages: AiCallUsage[] = [],
+    public checkUsages: AiCallUsage[] = [],
+    public extraCostUsd = 0,
+    public readonly ownerMessage = message
+  ) {
+    super(message);
+  }
+}
+
+export const monthModel = () => process.env.OURS_AI_MONTH_MODEL || 'claude-opus-5-6';
+export const monthCheckModel = () => process.env.OURS_AI_MONTH_CHECK_MODEL || 'claude-sonnet-5-6';
+export const monthDrawModel = () => process.env.OURS_AI_MONTH_DRAW_MODEL || 'claude-sonnet-5-6';

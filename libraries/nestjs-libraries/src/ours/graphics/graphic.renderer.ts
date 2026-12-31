@@ -54,14 +54,14 @@ interface TextOptions {
   wholeWords?: boolean;
 }
 
-interface Block {
+export interface Block {
   input: Buffer;
   width: number;
   height: number;
 }
 
 // Wraps the text to the width, shrinking it until it fits the box.
-const textBlock = async (o: TextOptions): Promise<Block> => {
+export const textBlock = async (o: TextOptions): Promise<Block> => {
   const weight = WEIGHTS[o.weight];
   const alpha = o.alpha ? ` fgalpha="${Math.round(o.alpha * 100)}%"` : '';
   let size = o.size;
@@ -99,12 +99,12 @@ const logoBlock = async (logo: Buffer, maxWidth: number, maxHeight: number): Pro
   return { input: data, width: info.width, height: info.height };
 };
 
-const svg = (width: number, height: number, body: string) =>
+export const svg = (width: number, height: number, body: string) =>
   Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`
   );
 
-const rect = (x: number, y: number, w: number, h: number, fill: string, r = 0, opacity = 1) =>
+export const rect = (x: number, y: number, w: number, h: number, fill: string, r = 0, opacity = 1) =>
   `<rect x="${Math.round(x)}" y="${Math.round(y)}" width="${Math.round(w)}" height="${Math.round(h)}" rx="${Math.round(r)}" fill="${fill}" fill-opacity="${opacity}"/>`;
 
 const at = (block: Block, left: number, top: number): OverlayOptions => ({
@@ -122,7 +122,7 @@ export interface RenderInput {
 }
 
 // A logo on a white tile, so any logo reads on any brand colour.
-const tiledLogo = async (logo: Buffer, tileHeight: number, maxTileWidth: number) => {
+export const tiledLogo = async (logo: Buffer, tileHeight: number, maxTileWidth: number) => {
   const pad = Math.round(tileHeight * 0.16);
   const inner = await logoBlock(logo, maxTileWidth - pad * 2, tileHeight - pad * 2);
   const tileWidth = inner.width + pad * 2;
