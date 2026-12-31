@@ -420,7 +420,7 @@ function safePage(esc) {
     </div>
   </section>
 
-  <section id="check" class="band butter">
+  <section id="check" class="band butter ph-no-capture">
     <div class="wrap split">
       <div><h2>Check your own picture</h2>
         <p>See what would be covered on a story or a reel cover. Your picture stays on your device: nothing is uploaded or saved.</p>
