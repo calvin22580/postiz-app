@@ -1,0 +1,282 @@
+{
+  "on": true,
+  "oldest": "1.0.0",
+  "timezone": "Europe/London",
+  "notifications": {
+    "iphone": false,
+    "android": false
+  },
+  "channels": [
+    {
+      "providers": [
+        "facebook"
+      ],
+      "maxMedia": 10,
+      "video": "alone",
+      "settings": {
+        "post_type": "post"
+      },
+      "fields": [
+        {
+          "setting": "post_type",
+          "label": "Share as",
+          "type": "choice",
+          "options": [
+            {
+              "value": "post",
+              "label": "Post"
+            },
+            {
+              "value": "story",
+              "label": "Story"
+            }
+          ]
+        },
+        {
+          "setting": "made_with_ai",
+          "label": "Made with AI",
+          "type": "switch"
+        }
+      ]
+    },
+    {
+      "providers": [
+        "instagram",
+        "instagram-standalone"
+      ],
+      "maxMedia": 20,
+      "needsMedia": true,
+      "video": "mixed",
+      "settings": {
+        "post_type": "post",
+        "collaborators": []
+      },
+      "fields": [
+        {
+          "setting": "post_type",
+          "label": "Share as",
+          "type": "choice",
+          "options": [
+            {
+              "value": "post",
+              "label": "Post"
+            },
+            {
+              "value": "story",
+              "label": "Story"
+            }
+          ]
+        },
+        {
+          "setting": "made_with_ai",
+          "label": "Made with AI",
+          "type": "switch"
+        }
+      ]
+    },
+    {
+      "providers": [
+        "linkedin",
+        "linkedin-page"
+      ],
+      "maxMedia": 20,
+      "video": "alone",
+      "settings": {
+        "post_as_images_carousel": false
+      },
+      "fields": []
+    },
+    {
+      "providers": [
+        "x"
+      ],
+      "maxMedia": 4,
+      "video": "mixed",
+      "settings": {
+        "who_can_reply_post": "everyone"
+      },
+      "fields": [
+        {
+          "setting": "who_can_reply_post",
+          "label": "Who can reply",
+          "type": "choice",
+          "options": [
+            {
+              "value": "everyone",
+              "label": "Everyone"
+            },
+            {
+              "value": "following",
+              "label": "Accounts you follow"
+            },
+            {
+              "value": "mentionedUsers",
+              "label": "Accounts you mention"
+            },
+            {
+              "value": "verified",
+              "label": "Verified accounts"
+            }
+          ]
+        },
+        {
+          "setting": "made_with_ai",
+          "label": "Made with AI",
+          "type": "switch"
+        }
+      ]
+    },
+    {
+      "providers": [
+        "threads"
+      ],
+      "maxMedia": 20,
+      "video": "mixed",
+      "settings": {},
+      "fields": [
+        {
+          "setting": "made_with_ai",
+          "label": "Made with AI",
+          "type": "switch"
+        }
+      ]
+    },
+    {
+      "providers": [
+        "bluesky"
+      ],
+      "maxMedia": 4,
+      "video": "alone",
+      "settings": {},
+      "fields": []
+    },
+    {
+      "providers": [
+        "mastodon",
+        "mastodon-custom"
+      ],
+      "maxMedia": 4,
+      "video": "alone",
+      "settings": {},
+      "fields": []
+    },
+    {
+      "providers": [
+        "telegram"
+      ],
+      "maxMedia": 10,
+      "video": "mixed",
+      "settings": {},
+      "fields": []
+    },
+    {
+      "providers": [
+        "discord"
+      ],
+      "maxMedia": 10,
+      "video": "mixed",
+      "settings": {},
+      "fields": [
+        {
+          "setting": "channel",
+          "label": "Discord channel",
+          "type": "list",
+          "list": "channels",
+          "required": true
+        }
+      ]
+    },
+    {
+      "providers": [
+        "tumblr"
+      ],
+      "maxMedia": 30,
+      "video": "alone",
+      "settings": {},
+      "fields": [
+        {
+          "setting": "title",
+          "label": "Title",
+          "type": "text",
+          "maxLength": 4096
+        }
+      ]
+    },
+    {
+      "providers": [
+        "pinterest"
+      ],
+      "maxMedia": 5,
+      "needsMedia": true,
+      "video": "none",
+      "settings": {},
+      "fields": [
+        {
+          "setting": "board",
+          "label": "Board",
+          "type": "list",
+          "list": "boards",
+          "required": true
+        },
+        {
+          "setting": "title",
+          "label": "Title",
+          "type": "text",
+          "maxLength": 100
+        },
+        {
+          "setting": "link",
+          "label": "Link",
+          "type": "text",
+          "maxLength": 2048
+        }
+      ]
+    },
+    {
+      "providers": [
+        "gmb"
+      ],
+      "maxMedia": 1,
+      "video": "none",
+      "settings": {
+        "topicType": "STANDARD"
+      },
+      "fields": []
+    },
+    {
+      "providers": [
+        "sandbox"
+      ],
+      "maxMedia": 10,
+      "video": "mixed",
+      "settings": {},
+      "fields": [],
+      "test": true
+    }
+  ],
+  "names": {
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "instagram-standalone": "Instagram",
+    "linkedin": "LinkedIn",
+    "linkedin-page": "LinkedIn",
+    "x": "X",
+    "threads": "Threads",
+    "bluesky": "Bluesky",
+    "mastodon": "Mastodon",
+    "mastodon-custom": "Mastodon",
+    "telegram": "Telegram",
+    "discord": "Discord",
+    "tumblr": "Tumblr",
+    "pinterest": "Pinterest",
+    "gmb": "Google Business Profile",
+    "tiktok": "TikTok",
+    "tiktok-business": "TikTok",
+    "youtube": "YouTube",
+    "reddit": "Reddit",
+    "slack": "Slack",
+    "medium": "Medium",
+    "wordpress": "WordPress",
+    "sandbox": "Test channel"
+  }
+}

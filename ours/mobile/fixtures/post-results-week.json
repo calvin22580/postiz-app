@@ -1,0 +1,204 @@
+{
+  "organizationId": "example-business",
+  "timezone": "Europe/London",
+  "days": 7,
+  "from": "2026-12-21T00:00:00.000Z",
+  "to": "2026-12-27T15:50:56.701Z",
+  "sort": "best",
+  "channel": null,
+  "simulated": false,
+  "channels": [
+    {
+      "id": "example-facebook-1",
+      "name": "Brook Lane Farm Shop",
+      "picture": null,
+      "identifier": "facebook",
+      "platform": "Facebook Page",
+      "posts": 3,
+      "noNumbers": null,
+      "reconnect": false,
+      "totals": {
+        "views": {
+          "value": 1478,
+          "from": 3,
+          "before": 912,
+          "beforeFrom": 2
+        },
+        "likes": {
+          "value": 312,
+          "from": 3,
+          "before": 228,
+          "beforeFrom": 2
+        },
+        "comments": {
+          "value": 38,
+          "from": 3,
+          "before": 20,
+          "beforeFrom": 2
+        },
+        "shares": {
+          "value": 8,
+          "from": 3,
+          "before": 8,
+          "beforeFrom": 2
+        },
+        "clicks": {
+          "value": 37,
+          "from": 3,
+          "before": 18,
+          "beforeFrom": 2
+        }
+      }
+    },
+    {
+      "id": "example-instagram-2",
+      "name": "Brook Lane Farm Shop",
+      "picture": null,
+      "identifier": "instagram",
+      "platform": "Instagram",
+      "posts": 2,
+      "noNumbers": null,
+      "reconnect": false,
+      "totals": {
+        "views": {
+          "value": 1063,
+          "from": 1,
+          "before": null,
+          "beforeFrom": null
+        },
+        "likes": {
+          "value": 63,
+          "from": 1,
+          "before": null,
+          "beforeFrom": null
+        },
+        "comments": {
+          "value": 11,
+          "from": 1,
+          "before": null,
+          "beforeFrom": null
+        },
+        "shares": {
+          "value": null,
+          "from": 0,
+          "before": null,
+          "beforeFrom": 0
+        },
+        "clicks": {
+          "value": null,
+          "from": 0,
+          "before": null,
+          "beforeFrom": 0
+        }
+      }
+    },
+    {
+      "id": "example-x-3",
+      "name": "Brook Lane Farm Shop",
+      "picture": null,
+      "identifier": "x",
+      "platform": "X",
+      "posts": 1,
+      "noNumbers": "X charges us each time we read a post’s numbers, so we leave them out for now.",
+      "reconnect": false,
+      "totals": null
+    },
+    {
+      "id": "example-linkedin-4",
+      "name": "Brook Lane Farm Shop",
+      "picture": null,
+      "identifier": "linkedin-page",
+      "platform": "LinkedIn Page",
+      "posts": 0,
+      "noNumbers": null,
+      "reconnect": true,
+      "totals": {
+        "views": {
+          "value": null,
+          "from": 0,
+          "before": null,
+          "beforeFrom": 0
+        },
+        "likes": {
+          "value": null,
+          "from": 0,
+          "before": null,
+          "beforeFrom": 0
+        },
+        "comments": {
+          "value": null,
+          "from": 0,
+          "before": null,
+          "beforeFrom": 0
+        },
+        "shares": {
+          "value": null,
+          "from": 0,
+          "before": null,
+          "beforeFrom": 0
+        },
+        "clicks": {
+          "value": null,
+          "from": 0,
+          "before": null,
+          "beforeFrom": 0
+        }
+      }
+    }
+  ],
+  "posts": {
+    "value": 6,
+    "before": 4,
+    "repeated": false,
+    "counted": 5
+  },
+  "totals": {
+    "views": null,
+    "likes": {
+      "value": 375,
+      "from": 4,
+      "before": null,
+      "beforeFrom": null
+    },
+    "comments": {
+      "value": 49,
+      "from": 4,
+      "before": null,
+      "beforeFrom": null
+    },
+    "shares": {
+      "value": 8,
+      "from": 3,
+      "before": 8,
+      "beforeFrom": 2
+    },
+    "clicks": {
+      "value": 37,
+      "from": 3,
+      "before": 18,
+      "beforeFrom": 2
+    }
+  },
+  "list": [
+    {
+      "id": "example-post-1",
+      "group": "group-example-post-1",
+      "channelId": "example-facebook-1",
+      "at": "2026-12-26T15:38:55.125Z",
+      "text": "Chocolate cake is back on the counter from Saturday. First come, first served.",
+      "picture": "https://media.example.test/cake-1.jpg",
+      "url": "https://example.test/example-post-1",
+      "repeats": false,
+      "views": 412,
+      "likes": 126,
+      "comments": 14,
+      "shares": 0,
+      "clicks": 5
+    }
+  ],
+  "more": 0,
+  "checking": {
+    "left": 0,
+    "again": null
+  }
+}

@@ -1,0 +1,95 @@
+# Makes Kanosena.xcodeproj: run `xcodegen` in this folder.
+name: Kanosena
+options:
+  bundleIdPrefix: com.kanosena
+  deploymentTarget: { iOS: "18.0" }
+  developmentLanguage: en-GB
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    # every word on screen is in Kanosena/Resources/Localizable.xcstrings
+    SWIFT_EMIT_LOC_STRINGS: "YES"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: 1
+    TARGETED_DEVICE_FAMILY: "1"
+    # Only the simulator's own mark ("-"), which the Keychain needs there.
+    # Signing with a real certificate needs the owner's own yes.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+targets:
+  Kanosena:
+    type: application
+    platform: iOS
+    sources: [Kanosena]
+    dependencies: [{ target: KanosenaShare }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"
+        INFOPLIST_FILE: Config/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Kanosena.entitlements
+      configs:
+        Debug: { APS_ENVIRONMENT: development, INFOPLIST_PREPROCESS: "YES", INFOPLIST_PREPROCESSOR_DEFINITIONS: LOCAL_SERVER=1, INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
+        Release: { APS_ENVIRONMENT: production, INFOPLIST_PREPROCESS: "YES", INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
+  # "Share" in the Photos app: the same sheet, without opening the app
+  KanosenaShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - KanosenaShare
+      - { path: Kanosena/Photos, includes: [PhotoPosts.swift, PhotoBatch.swift, PhotoDesk.swift, PhotoSheet.swift] }
+      - Kanosena/Models
+      - Kanosena/Server
+      - { path: Kanosena/Look, includes: [Look.swift, RemoteImage.swift, States.swift] }
+      - Kanosena/Writing/MediaFile.swift
+      - Kanosena/Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app.share
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        INFOPLIST_FILE: Config/Share-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Config/Share.entitlements
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+      configs:
+        Debug: { INFOPLIST_PREPROCESS: "YES", INFOPLIST_PREPROCESSOR_DEFINITIONS: LOCAL_SERVER=1, INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
+        Release: { INFOPLIST_PREPROCESS: "YES", INFOPLIST_OTHER_PREPROCESSOR_FLAGS: "-traditional" }
+  KanosenaTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - KanosenaTests
+      - path: ../fixtures
+        type: folder
+        buildPhase: resources
+    dependencies: [{ target: Kanosena }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+  # every screen and the main jobs, against the example shop on this Mac
+  KanosenaWalk:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KanosenaWalk]
+    dependencies: [{ target: Kanosena }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kanosena.app.walk
+        GENERATE_INFOPLIST_FILE: "YES"
+schemes:
+  Kanosena:
+    build: { targets: { Kanosena: all, KanosenaTests: [test] } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [KanosenaTests] }
+  Walk:
+    build: { targets: { Kanosena: all, KanosenaWalk: [test] } }
+    test: { config: Debug, targets: [KanosenaWalk] }

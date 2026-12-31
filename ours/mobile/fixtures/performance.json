@@ -1,0 +1,31 @@
+{
+  "source": null,
+  "timezone": "Europe/London",
+  "approvedPosts": 0,
+  "sandboxPosts": 0,
+  "measuredPosts": 0,
+  "simulatedLeftOut": 0,
+  "minPosts": 20,
+  "minGroupPosts": 5,
+  "enough": false,
+  "dimensions": [
+    {
+      "key": "kind",
+      "title": "Kinds of post",
+      "groups": []
+    },
+    {
+      "key": "day",
+      "title": "Days",
+      "groups": []
+    },
+    {
+      "key": "layout",
+      "title": "Graphics",
+      "groups": []
+    }
+  ],
+  "platforms": [],
+  "preferences": null,
+  "recent": []
+}

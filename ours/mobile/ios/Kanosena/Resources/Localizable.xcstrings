@@ -1,0 +1,904 @@
+{
+  "sourceLanguage" : "en-GB",
+  "strings" : {
+    "" : {},
+    "“%@” posts" : {},
+    "%@" : {},
+    "%@ %lld of %lld" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$lld of %3$lld"
+          }
+        }
+      }
+    },
+    "%@ clicks" : {},
+    "%@ comments" : {},
+    "%@ got about %@ times the likes, comments and shares of your other posts." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ got about %2$@ times the likes, comments and shares of your other posts."
+          }
+        }
+      }
+    },
+    "%@ likes" : {},
+    "%@ needs connecting again on the website first. Take it off this post to carry on." : {},
+    "%@ needs one video, and nothing else." : {},
+    "%@ needs this: %@." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ needs this: %2$@."
+          }
+        }
+      }
+    },
+    "%@ on %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ on %2$@"
+          }
+        }
+      }
+    },
+    "%@ posts" : {},
+    "%@ shares" : {},
+    "%@ takes %lld photos or videos at most." : {
+      "localizations" : {
+        "en-GB" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ takes %2$lld photo or video at most."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ takes %2$lld photos or videos at most."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@ takes photos here, not videos." : {},
+    "%@ views" : {},
+    "%@, %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, %lld of %lld" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$lld of %3$lld"
+          }
+        }
+      }
+    },
+    "%@, at the end." : {},
+    "%@, draft" : {},
+    "%@, from %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@"
+          }
+        }
+      }
+    },
+    "%@, from %@, once you’ve said yes to each" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@, once you’ve said yes to each"
+          }
+        }
+      }
+    },
+    "%@, nothing scheduled yet." : {},
+    "%@, waiting for your yes" : {},
+    "%lld are back in drafts" : {},
+    "%lld channels" : {},
+    "%lld couldn’t be scheduled" : {},
+    "%lld days" : {},
+    "%lld didn’t go out" : {},
+    "%lld left for %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld left for %2$@"
+          }
+        }
+      }
+    },
+    "%lld need you" : {},
+    "%lld new" : {},
+    "%lld of %lld" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld waiting" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld waiting"
+          }
+        }
+      }
+    },
+    "%lld photos" : {},
+    "%lld photos couldn’t be opened, so they’re left out." : {},
+    "%lld photos, no words yet" : {},
+    "%lld posts" : {
+      "localizations" : {
+        "en-GB" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld posts are scheduled" : {},
+    "%lld posts are still on your calendar. Press the button to try again." : {},
+    "%lld posts aren’t scheduled %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld posts aren’t scheduled %2$@"
+          }
+        }
+      }
+    },
+    "%lld posts had already gone out." : {},
+    "%lld posts have gone out" : {},
+    "%lld posts Kanosena wrote for your week" : {
+      "localizations" : {
+        "en-GB" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld post Kanosena wrote for your week"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posts Kanosena wrote for your week"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld posts need a quick answer" : {},
+    "%lld posts need a quick look" : {},
+    "%lld posts, one or more didn’t go out" : {},
+    "%lld to look at in the calendar" : {},
+    "%lld went out" : {},
+    "+%lld" : {},
+    "1 channel" : {},
+    "1 click" : {},
+    "1 comment" : {},
+    "1 couldn’t be scheduled" : {},
+    "1 didn’t go out" : {},
+    "1 is back in drafts" : {},
+    "1 like" : {},
+    "1 needs you" : {},
+    "1 photo" : {},
+    "1 photo couldn’t be opened, so it’s left out." : {},
+    "1 photo, no words yet" : {},
+    "1 post" : {},
+    "1 post had already gone out." : {},
+    "1 post has gone out" : {},
+    "1 post is scheduled" : {},
+    "1 post is still on your calendar. Press the button to try again." : {},
+    "1 post isn’t scheduled %@" : {},
+    "1 post needs a quick answer" : {},
+    "1 post needs a quick look" : {},
+    "1 share" : {},
+    "1 to look at in the calendar" : {},
+    "1 view" : {},
+    "1 went out" : {},
+    "A channel you chose isn’t connected any more, so it’s no longer on this post." : {},
+    "A draft for %@. It won’t go out until you schedule it." : {},
+    "A few words about it" : {},
+    "A few words about it. You can leave this empty." : {},
+    "A photo or video didn’t upload. Try it again, or remove it." : {},
+    "A photo or video wasn’t ready before the app closed. Add it again." : {},
+    "A post a day" : {},
+    "A post a week" : {},
+    "A post every %lld days" : {},
+    "A post every other day" : {},
+    "A repeating post counts once, with its latest numbers, so we can’t compare with the %lld days before." : {},
+    "A tray of brown eggs on the counter" : {},
+    "About" : {},
+    "Account" : {},
+    "Account, %@" : {},
+    "Add" : {},
+    "Add %lld" : {},
+    "Add a few words" : {},
+    "Add a photo or video for %@." : {},
+    "Add more photos" : {},
+    "Add photos or videos" : {},
+    "Added %@" : {},
+    "All channels" : {},
+    "All done" : {},
+    "All good" : {},
+    "Already on Kanosena" : {},
+    "Also written for" : {},
+    "Anything to add? You can leave this empty." : {},
+    "Appearance" : {},
+    "Approve" : {},
+    "As my phone" : {},
+    "Ask me before every post" : {},
+    "Ask me first when someone’s face can be seen" : {},
+    "Back in drafts" : {},
+    "Back to sign in" : {},
+    "Back to work. We’ll tell you when they’re ready." : {},
+    "Back to work. You’ll find them on Home when they’re ready." : {},
+    "Best first" : {},
+    "Best is the most likes, comments and shares together." : {},
+    "Business" : {},
+    "Calendar" : {},
+    "Camera" : {},
+    "Cancel" : {},
+    "Carry on with your photos" : {},
+    "Carrying on now: %@." : {},
+    "Change" : {},
+    "Change it just for %@" : {},
+    "Change something" : {},
+    "Changes saved" : {},
+    "Changes the channels and how often" : {},
+    "Channel" : {},
+    "Channels" : {},
+    "Check it isn’t on %@ already. If it is, this posts it twice." : {},
+    "Choose" : {},
+    "Choose a new time" : {},
+    "Choose a time" : {},
+    "Choose another day or time" : {},
+    "Choose photos" : {},
+    "Choose when it goes out." : {},
+    "Choose where these go" : {},
+    "Choose where to post it." : {},
+    "Clicks" : {},
+    "Close" : {},
+    "Code" : {},
+    "Comments" : {},
+    "Compared with the %lld days before. Newer posts have had less time to be seen, so their numbers can still go up." : {},
+    "Connect %@ on the website" : {},
+    "Connect a channel" : {},
+    "Connect a channel on the website first. Its numbers show up here once your posts are out." : {},
+    "Connect channels on the website" : {},
+    "Connect on the website" : {},
+    "Connect your first channel" : {},
+    "Couldn’t refresh. Last updated %@." : {},
+    "Create and schedule" : {},
+    "Create my posts" : {},
+    "Dark" : {},
+    "Day" : {},
+    "Day and time" : {},
+    "Delete" : {},
+    "Delete my account" : {},
+    "Delete this draft?" : {},
+    "Delete this post?" : {},
+    "Deleted" : {},
+    "Describe it" : {},
+    "Describe, move or remove it" : {},
+    "Described" : {},
+    "Description" : {},
+    "Didn’t go out" : {},
+    "Didn’t go out %@" : {},
+    "Didn’t go out at %@" : {},
+    "Didn’t upload" : {},
+    "Different words for one channel" : {},
+    "Done" : {},
+    "Down %lld%% on the %lld days before" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Down %1$lld%% on the %2$lld days before"
+          }
+        }
+      }
+    },
+    "Down from %@" : {},
+    "Draft" : {},
+    "Draft for %@" : {},
+    "Drafts" : {},
+    "Each platform counts these its own way, so see them for each channel." : {},
+    "Earlier" : {},
+    "Edit" : {},
+    "Edit on the website" : {},
+    "Edit post" : {},
+    "Email" : {},
+    "Email us" : {},
+    "Enter a recovery code" : {},
+    "Enter your code" : {},
+    "Example posts. No AI looked at these photos, and nothing is published." : {},
+    "Show one channel" : {},
+    "Finish your post" : {},
+    "Finished this one on Friday" : {},
+    "For %@" : {},
+    "For people who can’t see it. It’s read out loud to them." : {},
+    "Forgotten your password?" : {},
+    "From %@ of %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "From %@. You’ll find them here when they’re ready." : {},
+    "Getting ready" : {},
+    "Getting your photos ready, %lld of %lld" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Getting your photos ready, %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Go back" : {},
+    "Go back to the post" : {},
+    "Go on without it" : {},
+    "Goes out %@" : {},
+    "Good afternoon" : {},
+    "Good evening" : {},
+    "Good morning" : {},
+    "Help" : {},
+    "Help with your first post" : {},
+    "Hide password" : {},
+    "Hide the keyboard" : {},
+    "Home" : {},
+    "How far back" : {},
+    "How often" : {},
+    "I’ve connected one" : {},
+    "It takes a minute on the website. Then you can plan everything from here." : {},
+    "I’ve lost my phone and my codes" : {},
+    "I’ve read the new one" : {},
+    "If a post doesn’t go out, you’ll see it here with the reason." : {},
+    "If you approve, it goes out %@." : {},
+    "If your first try did reach us, its posts still stand: see “Your last photos”." : {},
+    "No reason was given." : {},
+    "This platform doesn’t share them with us. You can see them in its own app." : {},
+    "It goes out straight away on %@." : {},
+    "It goes where your other posts from these photos go." : {},
+    "It isn’t there, choose a new time" : {},
+    "It isn’t there, save it again" : {},
+    "It may have worked. Trying again is safe: it can’t be posted twice." : {},
+    "It repeats every %lld days. This stops all of them on %@." : {
+      "localizations" : {
+        "en-GB" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "It repeats every day. This stops all of them on %2$@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "It repeats every %1$lld days. This stops all of them on %2$@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "It repeats every %lld days. This stops every later one. What has gone out stays on %@." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It repeats every %1$lld days. This stops every later one. What has gone out stays on %2$@."
+          }
+        }
+      }
+    },
+    "It was changed or deleted since you opened the list." : {},
+    "It was saved. You’ll find it in Queue." : {},
+    "It will go out at the new time." : {},
+    "It won’t go out on %@." : {},
+    "It won’t go out, and it’s removed from your drafts." : {},
+    "It’s saved for %@, but not for the rest." : {},
+    "Time for an update" : {},
+    "Its posts never leave Kanosena" : {},
+    "Its posts never leave Kanosena, so nobody sees them." : {},
+    "Its time has passed, so trying again could post it straight away. Look for it in the queue first." : {},
+    "Its time has passed. Choose a new one." : {},
+    "Just for %@" : {},
+    "Kanosena" : {},
+    "Kanosena couldn’t take this post. Nothing was saved." : {},
+    "Kanosena is opening" : {},
+    "Something went wrong on our side. Try again in a moment." : {},
+    "Keep it" : {},
+    "Keep them" : {},
+    "Keep this open for a moment." : {},
+    "Keep what I wrote" : {},
+    "Keep writing" : {},
+    "Later" : {},
+    "Leave it out" : {},
+    "Leave out all of these?" : {},
+    "Leave them all out" : {},
+    "Light" : {},
+    "Likes" : {},
+    "Load them again" : {},
+    "Loading" : {},
+    "Loading more" : {},
+    "Look again" : {},
+    "Look at %lld days" : {},
+    "Look at them" : {},
+    "Look in the queue" : {},
+    "Look in your queue first. If the post is already there, saving again would post it twice." : {},
+    "Made-up numbers from your test channel" : {},
+    "Month" : {},
+    "More" : {},
+    "More for %@" : {},
+    "Most clicks" : {},
+    "Most comments" : {},
+    "Most likes" : {},
+    "Most shares" : {},
+    "Most views" : {},
+    "Move" : {},
+    "Move post" : {},
+    "Move to %@" : {},
+    "Moved to %@" : {},
+    "Needs attention" : {},
+    "Needs connecting again" : {},
+    "Needs you" : {},
+    "New post" : {},
+    "Newest first" : {},
+    "Next free time" : {},
+    "Next month" : {},
+    "Next to go out" : {},
+    "Next week" : {},
+    "No drafts" : {},
+    "No numbers for a test channel" : {},
+    "No numbers for this channel" : {},
+    "No posts went out in the %lld days before, so there’s nothing to compare with yet." : {},
+    "No words" : {},
+    "No words yet" : {},
+    "No words, only pictures" : {},
+    "None of these photos was used." : {},
+    "None of these posts mentions %@, which was in your note. If one should, change it in your calendar." : {},
+    "None of these posts mentions %@, which was in your note. If one should, you can change it in your calendar once it’s scheduled." : {},
+    "None of your channels can be used for this yet." : {},
+    "Not all undone yet" : {},
+    "Not every picture could be loaded, so you can’t approve it yet." : {},
+    "Not now" : {},
+    "Not scheduled %@" : {},
+    "Not scheduled here" : {},
+    "Not this one" : {},
+    "Not used" : {},
+    "Nothing from these photos will go out." : {},
+    "Nothing goes out before tomorrow, and you can undo it before then." : {},
+    "Nothing has gone out yet" : {},
+    "Nothing here yet" : {},
+    "Nothing is scheduled" : {},
+    "Nothing is scheduled now" : {},
+    "Nothing is scheduled until you’ve read it and pressed Schedule." : {},
+    "Nothing is scheduled yet" : {},
+    "Nothing is scheduled yet." : {},
+    "Nothing is waiting for your yes." : {},
+    "Nothing left to schedule" : {},
+    "Nothing new" : {},
+    "Nothing planned" : {},
+    "Nothing to show yet" : {},
+    "Nothing was saved. You can put your version on top, or look at the newer one." : {},
+    "Nothing was scheduled" : {},
+    "Nothing was scheduled." : {},
+    "Nothing went out in the last %lld days" : {},
+    "Notifications" : {},
+    "Now" : {},
+    "Numbers show up a day or two after a post goes out." : {},
+    "OK" : {},
+    "On %@" : {},
+    "On %@, a video goes on its own, without other photos or videos." : {},
+    "on %@." : {},
+    "on %@. %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "on %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "On its way" : {},
+    "On Kanosena" : {},
+    "Once a post has gone out, you’ll see here how many people saw it, liked it and commented." : {},
+    "One of your photos isn’t on this phone any more. Press the button to go on without it." : {},
+    "One photo is taking a while to reach this phone." : {},
+    "Only on this phone" : {},
+    "Only the first %lld are used." : {},
+    "Open it in the calendar" : {},
+    "Open it to try again. It can’t be posted twice." : {},
+    "Open Kanosena" : {},
+    "Open Kanosena to see why." : {},
+    "Open settings" : {},
+    "Open the App Store" : {},
+    "Open the Kanosena app and sign in. Then share your photos again." : {},
+    "Open the website" : {},
+    "Open them" : {},
+    "Open your authenticator app and type the 6-digit code for Kanosena." : {},
+    "Opens that post" : {},
+    "Opens this day" : {},
+    "Other news" : {},
+    "Password" : {},
+    "People" : {},
+    "Photo" : {},
+    "Photo %lld of %lld" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Photo %lld of %lld didn’t load." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo %1$lld of %2$lld didn’t load."
+          }
+        }
+      }
+    },
+    "Photo library" : {},
+    "Photo or video" : {},
+    "Photos and videos you add to posts are kept here." : {},
+    "Pick a time" : {},
+    "Picture" : {},
+    "Post" : {},
+    "Post it again now?" : {},
+    "Post now" : {},
+    "Post now?" : {},
+    "Posts" : {},
+    "Posts for %@ are written on the website." : {},
+    "Posts for %@ can’t go out until you do." : {},
+    "Posts for this channel are written on the website." : {},
+    "Posts on %@s" : {},
+    "Posts show up here once they’re out." : {},
+    "Posts with the “%@” graphic" : {},
+    "Posts with your own photo" : {},
+    "Posts without a graphic" : {},
+    "Posts you haven’t finished are kept here." : {},
+    "Posts you schedule wait here until they go out." : {},
+    "Previous month" : {},
+    "Previous week" : {},
+    "Privacy" : {},
+    "Queue" : {},
+    "Read and approve" : {},
+    "Read it in full" : {},
+    "Read the words for %@" : {},
+    "Read the words for each" : {},
+    "Read them and choose their pictures on the website." : {},
+    "Recovery code" : {},
+    "Remove" : {},
+    "Repeats every %lld days" : {
+      "localizations" : {
+        "en-GB" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Repeats every day"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Repeats every %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Repeats, latest time only" : {},
+    "Results" : {},
+    "Same as before" : {},
+    "Same as the %lld days before" : {},
+    "Save as draft" : {},
+    "Save changes" : {},
+    "Save it again?" : {},
+    "Saved in your drafts" : {},
+    "Saved. It goes out once your business’s owner says yes." : {},
+    "Schedule" : {},
+    "Schedule for %@" : {},
+    "Scheduled" : {},
+    "Scheduled for %@" : {},
+    "See all" : {},
+    "See all %lld" : {},
+    "See the post" : {},
+    "Sending your photos" : {},
+    "Sent" : {},
+    "Shall we tell you when it’s out?" : {},
+    "Shares" : {},
+    "Show" : {},
+    "Show less" : {},
+    "Show more" : {},
+    "Show password" : {},
+    "Show the newer one" : {},
+    "Shows it larger" : {},
+    "Sign in" : {},
+    "Sign in first" : {},
+    "Sign out" : {},
+    "Sign out of Kanosena?" : {},
+    "Signed in as %@" : {},
+    "Something went wrong on our side. Nothing was scheduled." : {},
+    "Sort by" : {},
+    "Sorted by: %@" : {},
+    "Source code" : {},
+    "Still not scheduled %@" : {},
+    "Stop, and schedule nothing" : {},
+    "Stopping…" : {},
+    "Switched off" : {},
+    "Take out photo %lld of %lld" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Take out photo %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Take them all off your calendar?" : {},
+    "Taken off your calendar" : {},
+    "Tap to look at them." : {},
+    "Tell me when they’re ready" : {},
+    "Terms" : {},
+    "Test channel, not a real post" : {},
+    "That didn’t work" : {},
+    "That email and password don’t match. Check them and try again." : {},
+    "That one isn’t waiting any more, so nothing new was made." : {},
+    "That time has passed. Choose a later one." : {},
+    "That took too long. Please sign in again." : {},
+    "The %lld photos you chose weren’t kept, because Kanosena was closed too soon. Choose them again." : {},
+    "The channel over time" : {},
+    "The first goes out %@." : {},
+    "The newer version can only be opened on the website." : {},
+    "The next free time is now %@." : {},
+    "The next one" : {},
+    "The one before" : {},
+    "The phone app isn’t switched on yet" : {},
+    "The photo you chose wasn’t kept, because Kanosena was closed too soon. Choose it again." : {},
+    "The post itself stays as it was." : {},
+    "The post keeps waiting for you." : {},
+    "The rest are off your calendar." : {},
+    "Then, as a reply" : {},
+    "There was no connection for over a day, so nothing was made. Do you still want these posts?" : {},
+    "There was no connection for over a day, so your changes weren’t sent. Do you still want them?" : {},
+    "There’s no connection right now. Your photos are safe on this phone, and go by themselves when Kanosena is open and there’s a signal." : {},
+    "These photos couldn’t be sent. Press the button to start again." : {},
+    "These photos couldn’t be sent. They’re still on this phone." : {},
+    "These photos were for a business you no longer have access to, so nothing was made. You can use them for another one instead." : {},
+    "These posts won’t go to %@. %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "These posts won’t go to %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "They’re turned off for Kanosena in your phone’s settings." : {},
+    "this channel" : {},
+    "This channel needs connecting again on the website first." : {},
+    "This file couldn’t be opened. Try another one." : {},
+    "This isn’t included in your plan just now." : {},
+    "This isn’t switched on yet" : {},
+    "This one isn’t scheduled yet" : {},
+    "This only removes it from Kanosena. It stays on %@." : {},
+    "This phone couldn’t store it. Free up some space, then try again." : {},
+    "This phone couldn’t store your post, so nothing was sent. Free up some space, then try again." : {},
+    "This phone is full, so your post isn’t being kept. Free up some space." : {},
+    "This photo didn’t load." : {},
+    "This picture couldn’t be loaded" : {},
+    "This post belongs to another business. Switch to that business first." : {},
+    "This post has gone out, so it can’t be changed any more." : {},
+    "This post is still being sent. Give it a moment." : {},
+    "This post isn’t here any more" : {},
+    "This post isn’t there any more." : {},
+    "This post was changed since you opened it" : {},
+    "This post was changed since you opened it. Read it again first." : {},
+    "This post was just changed. Read it again before you approve it." : {},
+    "This version of the app is too old to work with Kanosena. Update it in the App Store." : {},
+    "This week" : {},
+    "Throw away" : {},
+    "Throw away my changes" : {},
+    "Throw this away?" : {},
+    "Times are for %@" : {},
+    "Times are UK time" : {},
+    "Today" : {},
+    "today at %@" : {},
+    "Today, %@" : {},
+    "tomorrow at %@" : {},
+    "Tomorrow, %@" : {},
+    "Too long for %@" : {},
+    "Too many tries. Wait a few minutes, then try again." : {},
+    "Try %@ again" : {},
+    "Try again" : {},
+    "Turn on notifications" : {},
+    "Turn your photos into posts" : {},
+    "Two-step login is due to turn off on %@. If you sign in with a code, it stays on." : {},
+    "Type one of the codes you saved when you turned on two-step login. Each one works once." : {},
+    "Undo all" : {},
+    "Undone" : {},
+    "Up %lld%% on the %lld days before" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Up %1$lld%% on the %2$lld days before"
+          }
+        }
+      }
+    },
+    "Up from %@" : {},
+    "Uploading, %lld per cent" : {},
+    "Use a recovery code" : {},
+    "Use it anyway" : {},
+    "Use my authenticator app" : {},
+    "Use the account you made on kanosena.com." : {},
+    "Use the same words" : {},
+    "Version %@" : {},
+    "Video" : {},
+    "View on %@" : {},
+    "Views" : {},
+    "Waiting for you" : {},
+    "Waiting for your yes" : {},
+    "Waiting for your yes, for %@" : {},
+    "We always ask about children." : {},
+    "We can’t show this just now. Try again in a moment." : {},
+    "We couldn’t confirm it moved. Check your connection, then look at the calendar before you try again." : {},
+    "We couldn’t confirm it saved" : {},
+    "We couldn’t confirm it was deleted. Check your connection, then try again." : {},
+    "We couldn’t confirm this saved" : {},
+    "We couldn’t open any of these photos. Close this and choose them again." : {},
+    "We don’t know" : {},
+    "We don’t know its numbers yet." : {},
+    "We don’t know the clicks" : {},
+    "We don’t know the comments" : {},
+    "We don’t know the likes" : {},
+    "We don’t know the shares" : {},
+    "We don’t know the views" : {},
+    "We fit kitchens and bathrooms around Hove" : {},
+    "We write them and schedule them for you." : {},
+    "We write them, and you say yes to each." : {},
+    "We’re still getting some of your numbers. They’ll appear here by themselves." : {},
+    "Week" : {},
+    "Welcome back" : {},
+    "Went out %@" : {},
+    "Went out at %@" : {},
+    "What do you want to say?" : {},
+    "What does well" : {},
+    "What you wrote will be gone from this phone." : {},
+    "When" : {},
+    "When a post doesn’t go out" : {},
+    "When a post goes out" : {},
+    "Where" : {},
+    "Write" : {},
+    "Write a post" : {},
+    "Write my post" : {},
+    "Write something for %@, or add a photo." : {},
+    "Write something, or add a photo." : {},
+    "Writes a post for this day" : {},
+    "Writing the one you told us about" : {},
+    "Writing the posts" : {},
+    "Writing your posts" : {},
+    "Written by AI" : {},
+    "Written by your AI assistant. Check that everything in it is true." : {},
+    "Written on the website" : {},
+    "Yes, leave them out" : {},
+    "Yes, tell me" : {},
+    "Yes, undo all" : {},
+    "yesterday at %@" : {},
+    "Yesterday, %@" : {},
+    "Everything still works on the website." : {},
+    "You can schedule it once you’ve seen its photos." : {},
+    "You can write a post in the Kanosena app in the meantime." : {},
+    "You no longer have access to this business." : {},
+    "Your words are kept on this phone until a channel is connected." : {},
+    "You’ll hear when a post goes out, and straight away if one doesn’t." : {},
+    "You’ll read every post before it is scheduled." : {},
+    "You’ll read it before it is scheduled." : {},
+    "You’ll see here when posts go out, or don’t." : {},
+    "You’re offline, so nothing was sent. Your post is safe on this phone." : {},
+    "You’re offline. Check your connection, then try again." : {},
+    "You’re offline. Last updated %@." : {},
+    "You’ve been signed out. Sign in again to carry on." : {},
+    "Your answer was for a business you no longer have access to, so nothing was made." : {},
+    "Your first try still stands: see “Your last photos”." : {},
+    "Your last photos" : {},
+    "Your last photos: %@" : {},
+    "your next free day" : {},
+    "Your photos and videos are still uploading." : {},
+    "Your photos didn’t turn into posts" : {},
+    "Your photos stay in your photo library." : {},
+    "Your photos weren’t all sent yet" : {},
+    "Your photos weren’t sent" : {},
+    "Your post" : {},
+    "Your post didn’t go out %@" : {},
+    "Your post for %@" : {},
+    "Your posts" : {},
+    "Your scheduled posts still go out." : {},
+    "Your scheduled posts still go out. The post you haven’t finished stays on this phone until you sign in again." : {},
+    "Your words are too long for %@. It takes %lld characters." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your words are too long for %1$@. It takes %2$lld characters."
+          }
+        }
+      }
+    },
+    "Your yes" : {}
+  },
+  "version" : "1.0"
+}

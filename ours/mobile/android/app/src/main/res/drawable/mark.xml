@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The K, in one colour, for the status bar -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="560" android:viewportHeight="560">
+    <group android:translateX="-264" android:translateY="-259">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M324,305h108v191l173,-191h150L556,520l209,253H617L466,587l-34,35v151H324z" />
+    </group>
+</vector>

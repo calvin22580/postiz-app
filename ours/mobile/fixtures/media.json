@@ -1,0 +1,35 @@
+{
+  "pages": 1,
+  "results": [
+    {
+      "id": "638c30a8-057a-4f1f-99d0-688c93d1ad35",
+      "name": "17b6f47af7445eaf9e1761fafcfe5ad5.jpg",
+      "originalName": "farm-shop-3.jpg",
+      "path": "http://localhost:4200/uploads/2026/12/27/17b6f47af7445eaf9e1761fafcfe5ad5.jpg",
+      "thumbnail": null,
+      "alt": null,
+      "thumbnailTimestamp": null,
+      "createdAt": "2026-12-27T10:06:26.357Z"
+    },
+    {
+      "id": "874df3c6-97d3-4784-b0f1-ec0ec7de31fa",
+      "name": "ef4499b1b104a5a504925cde036f3d999.jpg",
+      "originalName": "farm-shop-2.jpg",
+      "path": "http://localhost:4200/uploads/2026/12/27/ef4499b1b104a5a504925cde036f3d999.jpg",
+      "thumbnail": null,
+      "alt": null,
+      "thumbnailTimestamp": null,
+      "createdAt": "2026-12-27T10:06:26.306Z"
+    },
+    {
+      "id": "fb6783d4-acc1-47a1-9459-2e531b137420",
+      "name": "ab161ac8697ae635ebb5a3be8d1a5d7d.jpg",
+      "originalName": "farm-shop-1.jpg",
+      "path": "http://localhost:4200/uploads/2026/12/27/ab161ac8697ae635ebb5a3be8d1a5d7d.jpg",
+      "thumbnail": null,
+      "alt": null,
+      "thumbnailTimestamp": null,
+      "createdAt": "2026-12-27T10:06:26.258Z"
+    }
+  ]
+}

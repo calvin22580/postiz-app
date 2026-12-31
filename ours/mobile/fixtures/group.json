@@ -1,0 +1,120 @@
+{
+  "group": "3ee42963-6363-4c75-866a-84a65ef1a666",
+  "posts": [
+    {
+      "id": "cmy5p39tb000h7d3t31ttzy1o",
+      "state": "QUEUE",
+      "publishDate": "2026-12-28T12:30:00.000Z",
+      "organizationId": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
+      "integrationId": "cmy5p39sl00017d3tusa2o3e1",
+      "content": "<p>Pies for the weekend? Order by Thursday and collect on Saturday morning.</p>",
+      "delay": 0,
+      "group": "3ee42963-6363-4c75-866a-84a65ef1a666",
+      "batchId": "7ed6e9ec-4260-421e-949f-fbfe8a4a218c",
+      "title": null,
+      "description": null,
+      "parentPostId": null,
+      "releaseId": null,
+      "releaseURL": null,
+      "publishedAt": null,
+      "automationId": null,
+      "settings": "{\"__type\":\"facebook\",\"post_type\":\"post\"}",
+      "image": [
+        {
+          "id": "fb6783d4-acc1-47a1-9459-2e531b137420",
+          "path": "http://localhost:4200/uploads/2026/12/27/ab161ac8697ae635ebb5a3be8d1a5d7d.jpg",
+          "url": "http://localhost:4200/uploads/2026/12/27/ab161ac8697ae635ebb5a3be8d1a5d7d.jpg",
+          "type": "image"
+        },
+        {
+          "id": "638c30a8-057a-4f1f-99d0-688c93d1ad35",
+          "path": "http://localhost:4200/uploads/2026/12/27/17b6f47af7445eaf9e1761fafcfe5ad5.jpg",
+          "url": "http://localhost:4200/uploads/2026/12/27/17b6f47af7445eaf9e1761fafcfe5ad5.jpg",
+          "type": "image"
+        }
+      ],
+      "submittedForOrderId": null,
+      "submittedForOrganizationId": null,
+      "approvedSubmitForOrder": "NO",
+      "creationMethod": "WEB",
+      "lastMessageId": null,
+      "intervalInDays": null,
+      "error": null,
+      "note": null,
+      "createdAt": "2026-12-27T10:18:03.503Z",
+      "updatedAt": "2026-12-27T10:18:03.503Z",
+      "deletedAt": null,
+      "tags": [],
+      "integration": {
+        "id": "cmy5p39sl00017d3tusa2o3e1",
+        "name": "Brook Lane Farm Shop",
+        "picture": null,
+        "providerIdentifier": "facebook",
+        "profile": "brooklanefarmshop"
+      }
+    }
+  ],
+  "integrationPicture": null,
+  "integration": "cmy5p39sl00017d3tusa2o3e1",
+  "settings": {
+    "__type": "facebook",
+    "post_type": "post"
+  },
+  "siblings": [
+    {
+      "group": "63db4c32-c430-40ac-90b5-05e4921fbefa",
+      "posts": [
+        {
+          "id": "cmy5p39te000j7d3tgi17nrj2",
+          "state": "QUEUE",
+          "publishDate": "2026-12-28T12:30:00.000Z",
+          "organizationId": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
+          "integrationId": "cmy5p39sp00037d3tagjzyjo4",
+          "content": "<p>Pies for the weekend? Order by Thursday and collect on Saturday morning.</p>",
+          "delay": 0,
+          "group": "63db4c32-c430-40ac-90b5-05e4921fbefa",
+          "batchId": "7ed6e9ec-4260-421e-949f-fbfe8a4a218c",
+          "title": null,
+          "description": null,
+          "parentPostId": null,
+          "releaseId": null,
+          "releaseURL": null,
+          "publishedAt": null,
+          "automationId": null,
+          "settings": "{\"__type\":\"instagram\",\"post_type\":\"post\",\"collaborators\":[]}",
+          "image": [
+            {
+              "id": "fb6783d4-acc1-47a1-9459-2e531b137420",
+              "path": "http://localhost:4200/uploads/2026/12/27/ab161ac8697ae635ebb5a3be8d1a5d7d.jpg",
+              "url": "http://localhost:4200/uploads/2026/12/27/ab161ac8697ae635ebb5a3be8d1a5d7d.jpg",
+              "type": "image"
+            },
+            {
+              "id": "638c30a8-057a-4f1f-99d0-688c93d1ad35",
+              "path": "http://localhost:4200/uploads/2026/12/27/17b6f47af7445eaf9e1761fafcfe5ad5.jpg",
+              "url": "http://localhost:4200/uploads/2026/12/27/17b6f47af7445eaf9e1761fafcfe5ad5.jpg",
+              "type": "image"
+            }
+          ],
+          "submittedForOrderId": null,
+          "submittedForOrganizationId": null,
+          "approvedSubmitForOrder": "NO",
+          "creationMethod": "WEB",
+          "lastMessageId": null,
+          "intervalInDays": null,
+          "error": null,
+          "note": null,
+          "createdAt": "2026-12-27T10:18:03.506Z",
+          "updatedAt": "2026-12-27T10:18:03.506Z",
+          "deletedAt": null
+        }
+      ],
+      "integration": "cmy5p39sp00037d3tagjzyjo4",
+      "settings": {
+        "__type": "instagram",
+        "post_type": "post",
+        "collaborators": []
+      }
+    }
+  ]
+}

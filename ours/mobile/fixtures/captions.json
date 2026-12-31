@@ -1,0 +1,19 @@
+{
+  "week": {
+    "id": "cf9eb240-2913-44b7-875d-7bb09d4ea830",
+    "weekStart": "2027-01-03",
+    "timezone": "Europe/London",
+    "status": "READY",
+    "errorMessage": null,
+    "demo": true,
+    "droppedCount": 0,
+    "preferences": null,
+    "demoRewrites": true,
+    "maxRewrites": 5,
+    "minLeadMs": 300000,
+    "captions": []
+  },
+  "nextWeekStart": "2026-12-28",
+  "organizationId": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
+  "nextWeekUsesTemplates": true
+}
