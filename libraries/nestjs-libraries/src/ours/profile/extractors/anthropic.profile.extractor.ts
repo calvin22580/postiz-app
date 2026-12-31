@@ -166,6 +166,14 @@ export class AnthropicProfileExtractor implements ProfileExtractor {
         usages
       );
     }
+    // any other early stop (5.6 models can answer schema_enforcement_failed)
+    if (message.stop_reason !== 'end_turn') {
+      this._logger.error(`AI call stopped early (${message.stop_reason})`);
+      throw new ExtractionWithUsageError(
+        'The AI returned something we could not read. Please try again.',
+        usages
+      );
+    }
 
     const text = message.content
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')

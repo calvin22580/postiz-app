@@ -160,7 +160,7 @@ export class AnthropicCaptionChecker implements CaptionChecker {
     }
 
     const usages = budget ? [] : usagesFrom(message);
-    if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
+    if (message.stop_reason !== 'end_turn') {
       throw new CaptionCheckerError(`The caption check stopped early (${message.stop_reason}).`, usages);
     }
     const text = message.content

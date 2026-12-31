@@ -141,7 +141,7 @@ export class AnthropicBlogChecker implements BlogChecker {
     }
 
     const usages = usagesFrom(message);
-    if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
+    if (message.stop_reason !== 'end_turn') {
       throw new CaptionCheckerError(`The blog check stopped early (${message.stop_reason}).`, usages);
     }
     const text = message.content

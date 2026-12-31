@@ -19,6 +19,7 @@ import {
   buildBlogCheckMessage,
 } from '@gitroom/nestjs-libraries/ours/blog/checkers/anthropic.blog.checker';
 import {
+  AnthropicBlogWriter,
   BLOG_SYSTEM_PROMPT,
   blogSchema,
   buildBlogMessage,
@@ -226,6 +227,30 @@ describe('Anthropic blog writer and checker prompts', () => {
     const out = await new AnthropicBlogChecker(client as never, 'claude-sonnet-5-5').check({ facts: FACTS, post: { title: 'T', description: 'D', body: 'B' } });
     expect(out.result.verdict).toBe('fix');
     expect(out.usages[0]).toMatchObject({ model: 'claude-sonnet-5-5', inputTokens: 100 });
+  });
+
+  it('only uses a finished answer, for the post and for its check', async () => {
+    const usage = { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    const client = (body: unknown) => ({
+      beta: {
+        messages: {
+          stream: vi.fn(() => ({
+            finalMessage: async () => ({
+              model: 'claude-opus-5-6',
+              stop_reason: 'schema_enforcement_failed',
+              usage,
+              content: [{ type: 'text', text: JSON.stringify(body) }],
+            }),
+          })),
+        },
+      },
+    });
+    await expect(
+      new AnthropicBlogWriter(client({ title: 'T' }) as never).write({ facts: FACTS, tone: 'plain', month: 'November 2026', recentTitles: [] })
+    ).rejects.toMatchObject({ message: expect.stringContaining('could not read'), usages: [expect.objectContaining({ inputTokens: 100 })] });
+    await expect(
+      new AnthropicBlogChecker(client({ verdict: 'pass', claims: [], edits: [] }) as never).check({ facts: FACTS, post: { title: 'T', description: 'D', body: 'B' } })
+    ).rejects.toMatchObject({ message: expect.stringContaining('schema_enforcement_failed'), usages: [expect.objectContaining({ inputTokens: 100 })] });
   });
 });
 
