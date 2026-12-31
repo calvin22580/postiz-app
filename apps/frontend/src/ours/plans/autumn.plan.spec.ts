@@ -305,6 +305,25 @@ describe('Autumn plan screen', () => {
     expect(text(await screen.findByTestId('plan-start'))).toBe('Pay £29 a month with your saved payment method');
   });
 
+  // OURS (2026-12-28): a screen reader only reads out changes in a region that was there before
+  it('reads out what cancelling and keeping the plan did', async () => {
+    const active = { status: 'active', trialEndsAt: null, periodEnd: '2027-01-19' } as const;
+    request.mockResolvedValueOnce(reply(plan(active)));
+    mount();
+    const state = await screen.findByTestId('plan-state');
+    expect(state.getAttribute('role')).toBe('status');
+    confirm.mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan({ ...active, status: 'canceling', ending: true })));
+    fireEvent.click(screen.getByTestId('plan-cancel'));
+    const keep = await screen.findByTestId('plan-resume');
+    expect(screen.getByTestId('plan-state')).toBe(state);
+    expect(text(state)).toContain('Standard ends on 19/01/2027 and you won’t be charged again.');
+    request.mockResolvedValueOnce(reply(plan(active)));
+    fireEvent.click(keep);
+    expect(await screen.findByTestId('plan-cancel')).toBeTruthy();
+    expect(text(state)).toContain('Renews on 19/01/2027 at £29 a month');
+  });
+
   it('lets an unpaid plan update its card or cancel, and says the last payment may still be taken', async () => {
     const unpaid = { status: 'past_due', trialEndsAt: null, periodEnd: '2027-01-19' } as const;
     request.mockResolvedValueOnce(reply(plan(unpaid)));

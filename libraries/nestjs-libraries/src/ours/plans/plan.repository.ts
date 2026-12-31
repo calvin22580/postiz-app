@@ -1042,15 +1042,27 @@ export class PlanRepository {
   recordAutumnReversal(paymentProvider: string, note: BillingReviewNote, eventId?: string, now = new Date()) {
     const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency } = note;
     return this._transaction.model.$transaction(async (tx) => {
-      if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false };
+      if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false, more: 0 };
+      // OURS (2026-12-30): one at a time, also across processes: the next one waits here, then reads what this one wrote
+      await tx.oursAutumnCustomer.updateMany({ where: { organizationId: orgId }, data: { updatedAt: new Date() } });
       const about = { organizationId: orgId, paymentProvider, externalId };
+      // OURS (2026-12-28): what we knew of, whole or part. A part refund after the whole one is a refund that failed
+      const refund = kind === 'refund' || kind === 'partial-refund';
+      const known = refund && await tx.oursBillingReview.findFirst({
+        where: { ...about, reference, kind: { in: ['refund', 'partial-refund'] } }, orderBy: { amount: 'desc' }, select: { amount: true },
+      });
       const { count: created } = await tx.oursBillingReview.createMany({
         data: [{ ...about, kind, reference, reason, invoiceId, amount, currency, eventId }],
         skipDuplicates: true,
       });
-      await tx.oursBillingReview.updateMany({
-        where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
+      // OURS (2026-12-30): a refund's also once a person has closed its entry, which stays closed: the owner is told of the next one by it
+      const { count: changed } = await tx.oursBillingReview.updateMany({
+        where: { ...about, kind, reference, ...(!refund && { resolvedAt: null }), NOT: { amount } }, data: { amount },
       });
+      // OURS (2026-12-30): less than before: a refund failed. The payment's other entry (whole or part) must not go on saying more went back
+      if (refund && amount != null) {
+        await tx.oursBillingReview.updateMany({ where: { ...about, reference, kind: { in: ['refund', 'partial-refund'] }, amount: { gt: amount } }, data: { amount } });
+      }
       // A dispute lost after its entry was closed (evidence sent, say) opens
       // it again: someone has to see it.
       const { count: reopened } = kind === 'dispute' && reason === 'lost' ? await tx.oursBillingReview.updateMany({
@@ -1065,7 +1077,7 @@ export class PlanRepository {
           data: { resolvedAt: now, resolution: 'dispute-won' },
         });
       }
-      return { added: created === 1, moved: moved + reopened > 0 };
+      return { added: created === 1, moved: moved + reopened > 0, more: refund && created + changed ? Math.max((amount ?? 0) - ((known && known.amount) || 0), 0) : 0 };
     });
   }
 
@@ -1124,8 +1136,9 @@ export class PlanRepository {
       if (!asked.length) return 0;
       const others = await oursBillingReview.findMany({
         where: {
-          paymentProvider, organizationId: { in: [...new Set(asked.map((a) => a.organizationId))] }, resolvedAt: null,
-          kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] },
+          paymentProvider, organizationId: { in: [...new Set(asked.map((a) => a.organizationId))] },
+          // OURS (2026-12-28): a refund entry a person closed first still says it went back
+          OR: [{ kind: { in: ['refund', 'partial-refund'] } }, { kind: { in: ['refund-late', 'dispute'] }, resolvedAt: null }],
         },
         select: { id: true, organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true, amount: true },
       });

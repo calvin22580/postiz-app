@@ -14,7 +14,8 @@ const TikTokItem: FC<{ icon: ReactNode; num: string }> = ({ icon, num }) => {
       <div className="w-[29px] h-[29px] rounded-full bg-bgTiktokItem flex justify-center items-center text-bgTiktokItemIcon">
         {icon}
       </div>
-      <div className="text-[8px] font-[700] text-bgTiktokItemIcon">{num}</div>
+      {/* OURS (2026-12-30): no made-up like, comment and share counts */}
+      <div className="hidden text-[8px] font-[700] text-bgTiktokItemIcon">{num}</div>
     </div>
   );
 };
@@ -68,7 +69,7 @@ export const TiktokPreview: FC<{
           list={renderContent?.[0]?.images.map((image, index) => (
             <a
               key={`image_${index}`}
-              className="flex-1"
+              className="flex-1 after:absolute after:inset-x-0 after:bottom-0 after:h-[240px] after:bg-gradient-to-t after:from-black/75 after:via-black/60 after:via-70% after:to-transparent" // OURS (2026-12-30): dark fade, so the white words can be read on a light picture or video
               href={mediaDir.set(image.path)}
               target="_blank"
             >
