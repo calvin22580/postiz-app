@@ -97,9 +97,9 @@ export function ForgotReturn({ token }: { token: string }) {
               )}
             </div>
             <p className="mt-4 text-sm">
-              <Link href="/auth/login" className="underline cursor-pointer">
+              <a href="/auth/logout" className="underline cursor-pointer">{/* OURS (2026-12-27): also clears the old sign-in of someone who was signed in */}
                 {t('go_back_to_login', 'Go back to login')}
-              </Link>
+              </a>
             </p>
           </>
         )}

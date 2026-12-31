@@ -126,6 +126,11 @@ export const storyStage = (esc, shown = jobs, left = '') => `<div class="stage s
       <p class="note">Made-up businesses and posts.</p>
     </div>`;
 
+// On a phone the picture above starts below the first screen, so one of its posts
+// goes under the headline too. It is there to look at: the picture has the same words.
+export const storyPeek = (esc, shown) => `
+      <div class="peek" aria-hidden="true">${shown.map(({ posts: [[photo, , words]] }, i) => `<div class="for"><p><img src="${src(photo)}" width="840" height="600" alt=""${wait(i)}><span><b>Example post ${icons}</b>${esc(words)}</span></p></div>`).join('')}</div>`;
+
 const handset = inside => `<div class="handset" aria-hidden="true"><div>${inside}</div></div>`;
 export const storySteps = (esc, job = jobs[0]) => {
   const photos = photosOf(job);

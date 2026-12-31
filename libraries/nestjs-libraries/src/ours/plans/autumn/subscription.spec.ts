@@ -62,6 +62,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
   const customers = {
     create: vi.fn().mockResolvedValue(false),
     keep: vi.fn().mockImplementation(async (_org: string, plan: unknown) => plan),
+    noteUnpaid: vi.fn().mockResolvedValue(undefined),
   };
   const plans = { channelsUsed: vi.fn().mockResolvedValue(1), noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
@@ -470,8 +471,19 @@ describe('AutumnSubscription changes', () => {
   });
 
   it('saves that the last plan has ended before it charges for another', async () => {
-    const { subscription, customers } = service({ state: 'ready', planId: 'standard', status: 'active' });
+    const row = { state: 'ready', planId: 'standard', status: 'active' };
+    const { subscription, customers, repository } = service(row);
     const none = customer([], { payment_methods: [visa], ...used });
+    // a newer read was saved instead, so ours still has the old plan: nothing is charged
+    request.mockResolvedValueOnce(reply(none)).mockResolvedValueOnce(reply(none));
+    await expect(subscription.start(org, true, 'card:visa:4242', false, 'GB', today)).rejects.toMatchObject({ status: 409 });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'customers.get']);
+    customers.keep.mockClear();
+    request.mockReset();
+    customers.keep.mockImplementation(async (_org: string, plan: unknown) => {
+      repository.find.mockResolvedValue({ ...row, status: (plan as { status: string }).status });
+      return plan;
+    });
     request
       .mockResolvedValueOnce(reply(none))
       .mockResolvedValueOnce(reply(none))
