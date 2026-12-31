@@ -29,6 +29,7 @@ import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id'
 import * as Sentry from '@sentry/nestjs';
 import { newOwnerLanding } from '@gitroom/nestjs-libraries/ours/plans/plans.config'; // OURS (2026-12-22): where a new owner lands
 import { signInRefusal } from '@gitroom/nestjs-libraries/ours/sign-in/unavailable'; // OURS (2026-12-23): only words written for the visitor
+import { asksSecondStep } from '@gitroom/nestjs-libraries/ours/two-step/two.step.needed'; // OURS (2026-12-27): two-step login
 import { FarcasterProvider } from '@gitroom/nestjs-libraries/integrations/social/farcaster.provider';
 import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
@@ -207,6 +208,7 @@ export class AuthController {
         login: true,
       });
     } catch (e: any) {
+      if (asksSecondStep(e, response)) return; // OURS (2026-12-27): the password was right, now the code
       response.status(400).type('text/plain').send(signInRefusal(e)); // OURS (2026-12-23)
     }
   }

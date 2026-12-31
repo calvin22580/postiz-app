@@ -106,6 +106,12 @@ describe('sign-in attempt limits', () => {
     expect((await login('someone@example.com')).ran).toHaveBeenCalledOnce();
   });
 
+  it('counts a right password as right when two-step login still wants the code', async () => {
+    for (let i = 0; i < 12; i++) {
+      expect((await login('owner@example.com', { outcome: 403 })).ran).toHaveBeenCalledOnce();
+    }
+  });
+
   it('lets one account be tried 50 times from anywhere, then refuses everywhere', async () => {
     for (let n = 0; n < 5; n++) {
       for (let i = 0; i < 10; i++) {

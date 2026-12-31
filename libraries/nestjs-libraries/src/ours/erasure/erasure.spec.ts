@@ -115,6 +115,7 @@ const fakeRepository = (state: {
           throw new Error('database down');
         }
       }),
+      eraseTwoStep: vi.fn(async () => undefined),
     },
   };
 };
@@ -221,6 +222,7 @@ describe('erasure sweep', () => {
       files: { o1: ['/uploads/gone.png', '/uploads/b.png'] },
     });
     await service(repo).sweep();
+    expect(repo.eraseTwoStep).toHaveBeenCalledTimes(1);
     expect(removeFile.mock.calls.map((c) => c[0])).toEqual([
       '/uploads/gone.png',
       '/uploads/b.png',

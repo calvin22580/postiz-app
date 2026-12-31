@@ -99,6 +99,9 @@ import { AccountNoticesRepository } from '@gitroom/nestjs-libraries/ours/account
 import { AccountNoticesService } from '@gitroom/nestjs-libraries/ours/account-notices/account.notices.service';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { TwoStepController, TwoStepSignInController } from '@gitroom/backend/ours/two.step.controller';
+import { TwoStepService } from '@gitroom/nestjs-libraries/ours/two-step/two.step.service';
+import { TwoStepRepository } from '@gitroom/nestjs-libraries/ours/two-step/two.step.repository';
 import { AdResultsController } from '@gitroom/backend/ours/ad.results.controller';
 import { AdResultsService } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.service';
 import { AdResultsRepository } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.repository';
@@ -122,6 +125,7 @@ const authenticatedController = [
   ManyPostsController,
   PhotoPostsController,
   TeamInvitesController,
+  TwoStepController,
   UnfinishedChannelController,
   AdResultsController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
@@ -137,6 +141,7 @@ const publicController = [
   HealthController,
   StopRemindersController,
   JoinTeamController,
+  TwoStepSignInController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -144,7 +149,7 @@ const publicController = [
 @Global()
 @Module({
   imports: [],
-  exports: [CalendarService],
+  exports: [CalendarService, TwoStepService],
   controllers: [...authenticatedController, ...publicController],
   providers: [
     ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
@@ -209,6 +214,9 @@ const publicController = [
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
+    // Two-step login, for AuthService too. Off unless OURS_TWO_STEP=true
+    TwoStepService,
+    TwoStepRepository,
     // Removing a channel nobody finished connecting, whatever that setting says
     UnfinishedChannelService,
     UnfinishedChannelRepository,

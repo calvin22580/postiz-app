@@ -3242,3 +3242,21 @@ model OursPhotoBatch {
   @@index([state, runAt])
   @@map("ours_photo_batch")
 }
+
+// OURS (2026-12-27): two-step login (ours/two-step, OURS_TWO_STEP). A row
+// means it is on for this person. It moves when an administrator swaps two
+// logins, and goes with the account.
+model OursTwoStep {
+  userId        String    @id
+  // the key shared with their authenticator app, encrypted
+  secret        String
+  // the newest code used, as its number of 30 seconds, so none works twice
+  lastStep      Int
+  // the ones not used yet, as digests
+  recoveryCodes String[]
+  // they lost their phone and their codes: when their password alone is enough
+  offAt         DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@map("ours_two_step")
+}
