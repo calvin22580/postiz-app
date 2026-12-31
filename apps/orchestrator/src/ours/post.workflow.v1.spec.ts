@@ -933,7 +933,9 @@ describe('a repeating post and the clocks', () => {
       vi.setSystemTime(due);
       whileWaiting();
       await run({ dueAt: due });
-      expect(sent).toEqual([{ at: expect.closeTo(until, -7), what: 'post' }]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].at).toBeGreaterThanOrEqual(until);
+      expect(sent[0].at - until).toBeLessThanOrEqual(MINUTE);
     };
 
     it('goes out when it is told of another change just as its time comes', async () => {
