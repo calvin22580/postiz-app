@@ -66,6 +66,14 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   It says every plan and trial has it, and names the channels it can post to
   (`PHOTO_CHANNELS`, from `PLATFORM_LIST` in the app's `caption.plan.ts`, less
   those that need a choice). `/app/` is for platform reviewers and stays as it is.
+- **Trying it with your own photos (off).** `LIVE_FREE_TRY` stays `off` until the
+  app's `/three-posts` page takes photos on the live site and the words are
+  approved. `--free-try on` builds it into a copy of `public`: links
+  on the homepage, the trade guides that talk about photos and their index. It
+  shows nothing while `LIVE_PHOTOS` is off. The page takes a set number of people
+  a day and a month, so never say it is always open.
+  Sign-ups through it keep the label of the page they started on; the posts they
+  bring along (`ours_three_posts`) show who tried it first.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
