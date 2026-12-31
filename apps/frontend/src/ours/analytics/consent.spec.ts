@@ -31,7 +31,7 @@ const owner = { id: 'user-1', orgId: 'org-1', role: 'SUPERADMIN' };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mock.fetch.mockResolvedValue({ ok: true });
+  mock.fetch.mockImplementation(async () => new Response('{"forgotten":true}'));
   mock.path = '/auth/trial';
   mock.user = undefined;
   for (const cookie of document.cookie.split('; ')) document.cookie = `${cookie.split('=')[0]}=; Max-Age=0; Path=/`;
@@ -150,25 +150,80 @@ it('has our server forget the click once the owner takes back their yes', async 
   mock.user = owner;
   saveChoice({ analytics: 'no', adverts: 'yes' });
   saveChoice({ adverts: 'no' });
-  mock.fetch.mockResolvedValueOnce({ ok: false });
+  mock.fetch.mockResolvedValueOnce(new Response('', { status: 500 }));
+  vi.useFakeTimers();
   let view!: ReturnType<typeof show>;
   await act(async () => { view = show(); });
   expect(mock.fetch.mock.calls).toEqual([['/ours/ad-results/forget', { method: 'POST' }]]);
   expect(readChoice().adverts).toBe('withdrawn');
-  // tried again on the next page, and then no more
+  // tried again a little later, once whatever they open, and then no more
   for (const path of ['/media', '/plan']) {
     mock.path = path;
     await act(async () => { view.rerender(page()); });
   }
+  expect(vi.getTimerCount()).toBe(1);
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
   expect(readChoice().adverts).toBe('no');
   expect(mock.fetch).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+  vi.useRealTimers();
 });
 
-it('leaves that to the owner, not to their team', async () => {
+it('stops asking when they sign out', async () => {
+  vi.useFakeTimers();
+  mock.path = '/launches';
+  mock.user = owner;
+  mock.fetch.mockRejectedValue(new TypeError('offline'));
+  saveChoice({ analytics: 'no', adverts: 'no' });
+  let view!: ReturnType<typeof show>;
+  await act(async () => { view = show(); });
+  expect(vi.getTimerCount()).toBe(1);
+  mock.user = undefined;
+  await act(async () => { view.rerender(page()); });
+  expect(vi.getTimerCount()).toBe(0);
+  vi.useRealTimers();
+});
+
+it('tells it at sign-in when they said no while signed out', async () => {
+  document.cookie = 'ours_cookie_choice=1.nu; Path=/';
+  await act(async () => { show(); });
+  expect(box()).toBeNull();
+  expect(mock.fetch).not.toHaveBeenCalled();
+  cleanup();
+  mock.path = '/launches';
+  mock.user = owner;
+  await act(async () => { show(); });
+  expect(mock.fetch).toHaveBeenCalledTimes(1);
+  expect(readChoice().adverts).toBe('no');
+});
+
+it('stays closed after an answer when the browser blocks cookies, with everything off', async () => {
+  const blocked = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
+  show();
+  await press('Allow all');
+  expect(box()).toBeNull();
+  expect(mock.start).not.toHaveBeenCalled();
+  expect(agreedClick()).toBeUndefined();
+  blocked.mockRestore();
+  saveChoice({ analytics: 'no', adverts: 'no' });
+});
+
+it('keeps it for the owner when a member of the team is signed in', async () => {
   mock.path = '/launches';
   mock.user = { ...owner, role: 'USER' };
-  saveChoice({ analytics: 'no', adverts: 'yes' });
-  saveChoice({ adverts: 'no' });
+  mock.fetch.mockImplementation(async () => new Response('{"forgotten":false}'));
+  saveChoice({ analytics: 'no', adverts: 'no' });
   await act(async () => { show(); });
-  expect(mock.fetch).not.toHaveBeenCalled();
+  expect(mock.fetch).toHaveBeenCalledTimes(1);
+  expect(readChoice().adverts).toBe('unmatched');
+  cleanup();
+  // never while our staff look at a customer's account
+  mock.user = { ...owner, impersonate: true };
+  await act(async () => { show(); });
+  expect(mock.fetch).toHaveBeenCalledTimes(1);
+  cleanup();
+  mock.user = { ...owner, id: 'user-2' };
+  mock.fetch.mockImplementation(async () => new Response('{"forgotten":true}'));
+  await act(async () => { show(); });
+  expect(readChoice().adverts).toBe('no');
 });

@@ -28,8 +28,8 @@ it('connects the roofing examples to both the sample week and trade guides', () 
   expect(page.querySelector('.lede')?.textContent).toContain('fictional');
   expect(page.querySelector('#reply blockquote')?.textContent).toContain('garage');
   expect(page.querySelector('form')).toBeNull();
-  // The posts are there without a script. The two it has only add the Copy buttons and mark the menu.
-  expect(Array.from(page.querySelectorAll('script:not([type="application/ld+json"])'), (s) => s.getAttribute('src'))).toEqual(['/guide.js', '/marketing.js']);
+  // The posts are there without a script. Its own two only add the Copy buttons and mark the menu; the third asks about cookies.
+  expect(Array.from(page.querySelectorAll('script:not([type="application/ld+json"])'), (s) => s.getAttribute('src'))).toEqual(['/guide.js', '/marketing.js', '/visitors/visitors.js']);
   expect(page.querySelectorAll('[data-copy][hidden]')).toHaveLength(5);
 });
 
