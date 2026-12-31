@@ -50,6 +50,10 @@ const PROBLEMS: Record<Problem, string> = {
   about: 'Tell us what your business does, in a few words.',
   rights: 'Tick the box to say the photos are yours, or that you have permission to use them.',
 };
+// Nothing they can put right on the form, so it also shows the way on: before
+// the form when there's no point trying again today, after its button otherwise.
+const DONE: Problem[] = ['full', 'often'];
+const AGAIN: Problem[] = ['failed', 'person', 'busy'];
 
 const Heading: FC<{ children: ReactNode; focus?: boolean }> = ({ children, focus }) => {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -126,6 +130,36 @@ const Why: FC<{ notUsed: NotUsed[]; photos: KeptPhoto[] }> = ({ notUsed, photos 
   </>
 );
 
+// What the trial does with their next photos.
+const OnePress: FC = () => (
+  <p className="text-[16px] leading-[1.6]">
+    Choose up to 20 photos from your phone. With one press, {brand.name} writes the posts and schedules them for Facebook and
+    Instagram, a post a day from the next day. You see the whole list, can change or undo any of
+    it, and can ask to approve every post first.
+  </p>
+);
+
+// The way into the free trial, always with what it costs.
+const Trial: FC<{ href: string }> = ({ href }) => (
+  <>
+    <p className="text-[16px] font-semibold leading-[1.5]">
+      £0 today. We email you a reminder before the first payment, and refund it in full if you cancel within 14 days of it.
+    </p>
+    <a href={href} className={button} style={{ backgroundColor: brand.colour }} data-testid="three-posts-trial">
+      Start my free trial
+    </a>
+    <p className="text-[15px] leading-[1.55]">
+      7-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page. You need to add a
+      card.
+    </p>
+    <p className="text-[13px] leading-[1.55] text-white/70">
+      Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment, and an earlier
+      one too if you pay by the year. Each yearly renewal gets the same 14 days. It’s all in our{' '}
+      <a href={`${legalPaths.terms}#fees`} className={quiet}>terms</a>.
+    </p>
+  </>
+);
+
 // What both ways in share: sending it, what went wrong, the robot check and
 // the button. ask: answers a problem to show, or what to send.
 const Form: FC<{
@@ -133,6 +167,8 @@ const Form: FC<{
   problem?: Problem;
   // under the problem, when there is more to say
   why?: ReactNode;
+  // the way on, when the form can't help them
+  onward: ReactNode;
   // something it needs isn't ready yet
   waiting?: boolean;
   path: string;
@@ -143,7 +179,7 @@ const Form: FC<{
   children: (busy: boolean) => ReactNode;
   ask: (form: FormData, check?: string) => Problem | BodyInit;
   onStarted: (started: { id: string; token: string }) => void | Promise<void>;
-}> = ({ siteKey, problem, why, waiting, path, refused, button: label, small, children, ask, onStarted }) => {
+}> = ({ siteKey, problem, why, onward, waiting, path, refused, button: label, small, children, ask, onStarted }) => {
   const fetch = useFetch();
   // a new object every time, so the same problem twice is shown twice
   const [error, setError] = useState(problem && { problem });
@@ -179,6 +215,8 @@ const Form: FC<{
     setTries((n) => n + 1);
   };
 
+  const done = !!error && DONE.includes(error.problem);
+  const again = !!error && AGAIN.includes(error.problem);
   return (
     <form noValidate onSubmit={submit} className={clsx(panel, 'flex min-w-0 flex-col gap-[18px]')}>
       {error && (
@@ -190,11 +228,13 @@ const Form: FC<{
           {['photos', 'address', 'robots', 'thin'].includes(error.problem) && why}
         </div>
       )}
+      {done && onward}
       {children(busy)}
-      {siteKey && <RobotCheck key={tries} siteKey={siteKey} onAnswer={setCheck} />}
+      {siteKey && <RobotCheck key={tries} siteKey={siteKey} onAnswer={setCheck} onward={!done && !again && onward} />}
       <button type="submit" disabled={busy || waiting || (!!siteKey && !check)} className={button} style={{ backgroundColor: brand.colour }}>
         {busy ? 'Starting…' : label}
       </button>
+      {again && onward}
       <div className="flex flex-col gap-[8px] text-[13px] leading-[1.55] text-white/70">
         {small}
         <p>
@@ -216,6 +256,7 @@ const Tick: FC<{ name: string; busy: boolean; children: ReactNode }> = ({ name, 
 type Failed = Extract<ThreePosts, { state: 'failed' }>;
 interface StartProps {
   siteKey?: string;
+  onward: ReactNode;
   // the try that didn't work, if there was one
   before?: Failed;
   gone?: boolean;
@@ -224,7 +265,7 @@ interface StartProps {
   onStarted: (token: string) => void;
 }
 
-const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, gone, onOther, onStarted, kept }) => {
+const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, onward, before, gone, onOther, onStarted, kept }) => {
   const [photos, setPhotos] = useState<KeptPhoto[]>(kept);
   const [opening, setOpening] = useState(false);
   const [note, setNote] = useState<string>();
@@ -263,7 +304,7 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
       </div>
       <div className={formSide}>
         <Form
-          siteKey={siteKey} problem={gone ? 'gone' : before?.problem} waiting={opening}
+          siteKey={siteKey} onward={onward} problem={gone ? 'gone' : before?.problem} waiting={opening}
           why={!!before?.notUsed?.length && <Why notUsed={before.notUsed} photos={kept} />}
           path="/ours/three-posts/photos" refused="file" button="Write my posts"
           small={
@@ -353,7 +394,7 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
   );
 };
 
-const FromWebsite: FC<StartProps> = ({ siteKey, before, gone, onOther, onStarted }) => (
+const FromWebsite: FC<StartProps> = ({ siteKey, onward, before, gone, onOther, onStarted }) => (
   <div className="flex flex-col gap-[56px]">
     <div className={sides}>
       <div className="flex flex-col gap-[20px]">
@@ -366,7 +407,7 @@ const FromWebsite: FC<StartProps> = ({ siteKey, before, gone, onOther, onStarted
       </div>
       <div className={formSide}>
         <Form
-          siteKey={siteKey} problem={gone ? 'gone' : before?.problem}
+          siteKey={siteKey} onward={onward} problem={gone ? 'gone' : before?.problem}
           path="/ours/three-posts" refused="address" button="Write my three posts"
           why={onOther && <p>No website, or only a page on social media? You can use photos of your work instead, just below.</p>}
           small={<p>We read up to four pages, and AI from Anthropic writes from them.</p>}
@@ -562,13 +603,7 @@ const Ready: FC<{
           <h2 id="three-posts-trial" className="k-display text-[24px] leading-[1.25]">
             {photosOn ? 'Do the same with your next photos' : 'Put them on your calendar'}
           </h2>
-          {photosOn && (
-            <p className="text-[16px] leading-[1.6]">
-              Choose up to 20 photos from your phone. With one press, {brand.name} writes the posts and schedules them for Facebook and
-              Instagram, a post a day from the next day. You see the whole list, can change or undo any of
-              it, and can ask to approve every post first.
-            </p>
-          )}
+          {photosOn && <OnePress />}
           <p className="text-[16px] leading-[1.6] text-white/85">
             Start a free trial and {one ? 'this post is' : 'these posts are'} waiting in your account. Change any words you like and choose
             when each one goes out.
@@ -582,21 +617,7 @@ const Ready: FC<{
           )}
         </div>
         <div className="flex flex-col gap-[12px]">
-          <p className="text-[16px] font-semibold leading-[1.5]">
-            £0 today. We email you a reminder before the first payment, and refund it in full if you cancel within 14 days of it.
-          </p>
-          <a href={trialHref} className={button} style={{ backgroundColor: brand.colour }} data-testid="three-posts-trial">
-            Start my free trial
-          </a>
-          <p className="text-[15px] leading-[1.55]">
-            7-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page. You need to add a
-            card.
-          </p>
-          <p className="text-[13px] leading-[1.55] text-white/70">
-            Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment, and an earlier
-            one too if you pay by the year. Each yearly renewal gets the same 14 days. It’s all in our{' '}
-            <a href={`${legalPaths.terms}#fees`} className={quiet}>terms</a>.
-          </p>
+          <Trial href={trialHref} />
         </div>
       </section>
       <div className="flex flex-col gap-[8px] text-[14px] leading-[1.6] text-white/75">
@@ -620,6 +641,7 @@ export const ThreePostsPage: FC<{ source?: string; siteKey?: string; photosOn?: 
   const kept = useKeptPhotos(fromPhotos && 'id' in fromPhotos ? fromPhotos.id : undefined);
   const [website, setWebsite] = useState(false);
 
+  const trialHref = `/auth/trial${source ? `?from=${source}` : ''}`;
   // the address hasn't been read yet, or its posts are on their way
   if (token === undefined || (token && !data && !error) || !kept) {
     return <p role="status" className="text-[16px] text-white/80">Opening…</p>;
@@ -631,7 +653,7 @@ export const ThreePostsPage: FC<{ source?: string; siteKey?: string; photosOn?: 
         photos={kept}
         photosOn={photosOn}
         // a full load, so the sign-up page finds the posts in its address
-        trialHref={`/auth/trial${source ? `?from=${source}` : ''}#posts=${token}`}
+        trialHref={`${trialHref}#posts=${token}`}
         onAgain={() => {
           if (fromPhotos) void forgetPhotos(data.id);
           setWebsite(!fromPhotos);
@@ -651,7 +673,14 @@ export const ThreePostsPage: FC<{ source?: string; siteKey?: string; photosOn?: 
     );
   }
   const before = data?.state === 'failed' ? data : undefined;
-  const common = { siteKey, gone: data?.state === 'gone', onStarted: go };
+  const onward = (
+    <div className="flex flex-col gap-[12px] border-b border-white/10 pb-[22px]" data-testid="three-posts-onward">
+      <h2 className="text-[20px] font-semibold leading-[1.3]">Or start a free trial now</h2>
+      {photosOn && <OnePress />}
+      <Trial href={trialHref} />
+    </div>
+  );
+  const common = { siteKey, onward, gone: data?.state === 'gone', onStarted: go };
   // the way they came in last time, until they choose the other
   return photosOn && !website && !before?.website ? (
     <FromPhotos key={token || 'new'} {...common} before={before} kept={kept} onOther={() => setWebsite(true)} />

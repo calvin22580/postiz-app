@@ -220,3 +220,22 @@ test('a website that can’t be read is explained, and the form is still there',
   await expect(problem).toContainText('aren’t here any more');
   await expect(problem).toBeInViewport({ ratio: 1 });
 });
+
+test('when the free posts have run out, the way on is the free trial', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.route('**/ours/three-posts/photos', (route) => route.fulfill({ status: 409, json: { problem: 'full' } }));
+  await page.goto('/three-posts?from=ad-chatgpt-b');
+  await page.getByTestId('three-posts-choose-input').setInputFiles(photo('sink'));
+  await page.getByLabel('What does your business do, and where?').fill('Plumber in Exampletown');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Write my posts' }).click();
+  await expect(page.getByTestId('three-posts-problem')).toContainText('given away all the free posts');
+  await expect(page.getByTestId('three-posts-problem')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('three-posts-onward')).toContainText('then from £29 a month');
+  await fitsAcross(page);
+  await shoot(page, 'full');
+  // the advert's label goes along, and no posts do
+  await expect(page.getByTestId('three-posts-trial')).toHaveAttribute('href', '/auth/trial?from=ad-chatgpt-b');
+  await page.getByTestId('three-posts-trial').click();
+  await expect(page.getByLabel('Email address')).toBeVisible();
+});

@@ -2,7 +2,7 @@
 // OURS (2026-12-27): Cloudflare Turnstile, so a script can't use up the free
 // posts. It usually passes by itself. The server checks its answer; each one
 // works once. https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, ReactNode, useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
 
 interface Turnstile {
@@ -10,7 +10,12 @@ interface Turnstile {
   remove: (id: string) => void;
 }
 
-export const RobotCheck: FC<{ siteKey: string; onAnswer: (answer: string | undefined) => void }> = ({ siteKey, onAnswer }) => {
+export const RobotCheck: FC<{
+  siteKey: string;
+  onAnswer: (answer: string | undefined) => void;
+  // under its problem: the form can't be sent without its answer
+  onward?: ReactNode;
+}> = ({ siteKey, onAnswer, onward }) => {
   const box = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -54,6 +59,7 @@ export const RobotCheck: FC<{ siteKey: string; onAnswer: (answer: string | undef
           The check that you’re a person didn’t work in this browser. Turn off any ad blocker for this page and reload it, or try another browser.
         </p>
       )}
+      {failed && onward}
     </>
   );
 };

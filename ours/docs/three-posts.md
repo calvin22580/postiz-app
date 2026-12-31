@@ -15,6 +15,8 @@ The photo way uses "Photos to posts" itself ([photo-posts.md](photo-posts.md)): 
 4. **An invitation to start the free trial**, with the price, the card and the refund next to the button. The refund sentence is the homepage's, word for word (a test compares them).
 5. After signing up, **Your first week** shows the posts in step 3, each with "Open in the editor", which opens on the day the post was written for if that is still to come. One they have saved to their calendar says so. In the same browser the photos go into the media library and into the editor with the words. In another browser the words are there and the photos have to be added again. Nothing is scheduled until they do it.
 
+A visitor who can't get posts now sees the same invitation, with the same price, card and refund words, and keeps their advert's label: when the free posts have run out, after too many tries, when something is down, and when the robot check doesn't work in their browser. Where trying again soon could help, it comes after the form's button.
+
 Under the invitation, the page says the app writes the next posts from photos too, or, with `OURS_PHOTO_POSTS` off, that these are a free sample and they write their own after that.
 
 ## What happens to the photos
