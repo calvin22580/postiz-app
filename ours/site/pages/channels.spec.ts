@@ -21,6 +21,7 @@ const channels = [
   ['bluesky', 'Never use your main Bluesky password', 'up to 300 characters'],
   ['x', 'up to 100 X posts a month, without links', 'Leave links out'],
   ['telegram', 'admin of the Telegram channel or group', '1,024 with a picture'],
+  ['threads', 'sign in to it on Threads’ own screen', 'one topic tag on each post'],
   ['wordpress', 'your own WordPress site with an https:// address', 'Attached pictures aren’t published'],
   ['listmonk', 'run their own Listmonk newsletter server', 'Attached pictures aren’t sent'],
 ].filter(isOpen);
@@ -33,6 +34,7 @@ const searches = [
   ['bluesky', 'Bluesky scheduler', 'Not in the Bluesky app'],
   ['x', 'Schedule posts on X', 'You can do it for free on X itself'],
   ['telegram', 'Schedule Telegram channel posts', 'Telegram does it for free'],
+  ['threads', 'Schedule Threads posts', 'Threads does it for free'],
   ['wordpress', 'schedule WordPress posts', 'WordPress schedules its own posts'],
   ['listmonk', 'schedule a Listmonk campaign', 'Listmonk schedules its own campaigns'],
 ].filter(isOpen);

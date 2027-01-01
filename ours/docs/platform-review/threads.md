@@ -9,6 +9,14 @@ Sources, checked 09/12/2026:
 - App Review FAQ ("You only need to resubmit for review if you want to request a new permission"; "Business Verification will not be required again if new permissions or APIs are required for an app"): https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review/AR-FAQs
 - Tech Providers (threads_* permissions are restricted to Tech Providers or role holders, and each still needs Advanced Access): https://developers.facebook.com/docs/development/release/tech-providers/
 
+## Result (01/01/2027)
+
+Meta approved the review sent on 20/12/2026 (dated 01/01/2027, 09:05): "Submission approved. Our review is complete and your requests and app settings were approved." All four Threads permissions show "Ready to publish", and all 12 Facebook and Instagram permissions were renewed. No reviewer notes or conditions, no required actions, Data Use Checkup completed 01/01/2027. Read on Calvin's Mac, nothing changed.
+
+- Meta notice of 22/12/2026: from 22/03/2027 only public profiles of people aged 18 or over can use Threads through apps; other profiles' connections are cut off. Meta says no action is needed from us.
+- Opening Threads to customers: `threads` left `OURS_RESTRICTED_PROVIDERS` (no more "limited until review") and joined `publicChannels` in `trial.channel.service.ts`, and kanosena.com lists it as open, with its own guide at `/channels/threads/`.
+- Keep the review account (review@steadylamp.com) and the test posts on @kanosena.app: Meta rechecks every year, and deleting a public post needs Calvin's word.
+
 ## State (10/12/2026)
 
 Done on Calvin's Mac with his written go (10/12, 09:21):

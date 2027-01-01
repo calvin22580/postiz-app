@@ -112,7 +112,7 @@
     // until review)" (21/12/2026). Take one out when its review passes, in
     // the same pull request that updates kanosena.com's connected-accounts page
     // (ours/site/pages/company.mjs).
-    "OURS_RESTRICTED_PROVIDERS": "threads,tiktok,linkedin-page",
+    "OURS_RESTRICTED_PROVIDERS": "tiktok,linkedin-page",
     // Brand memory and "What we've learned": the Memory keeper learns from the
     // owner's changes how they like posts written, and /learned shows every
     // lesson so they can change, switch off or delete it. On from 11/12/2026
@@ -194,9 +194,10 @@
     // wordpress and listmonk are shown from 21/12/2026: no platform review;
     // the owner connects their own site or server with a password or token
     // they create for us. Tested against real servers, legal wording live.
-    // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
-    // off, so only our test accounts see it; until approval only the Threads
-    // Tester can connect). See ours/docs/platform-review/threads.md.
+    // threads is shown from 10/12/2026. Meta approved its four permissions
+    // (review sent 20/12/2026, approved by 01/01/2027), so any Threads profile
+    // can connect, and new workspaces are offered it (publicChannels in
+    // trial.channel.service.ts). See ours/docs/platform-review/threads.md.
     // tiktok is shown: the app "Kanosena" is live in production (11/12/2026)
     // and the Worker has used its production keys since 19/12/2026, so the
     // connect works for any TikTok account, not only Sandbox target users.

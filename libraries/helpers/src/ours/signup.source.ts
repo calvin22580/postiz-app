@@ -26,6 +26,7 @@ export const SIGNUP_SOURCES = [
   'channel-bluesky',
   'channel-x',
   'channel-telegram',
+  'channel-threads',
   'channel-wordpress',
   'channel-listmonk',
   'guide-uk-social-media-calendar',

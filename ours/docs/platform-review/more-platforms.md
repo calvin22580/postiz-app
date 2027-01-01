@@ -40,6 +40,8 @@ UK reach figures: Ofcom Online Nation 2025 (share of UK online adults each month
 
 **Update (27/12/2026):** X is now in `publicChannels` too, with a monthly number of posts and no links ([x.md](x.md), "What a workspace gets"). Threads, TikTok and LinkedIn Page still have only the first switch.
 
+**Update (01/01/2027):** Meta approved Threads, so Threads is in `publicChannels` too and out of `OURS_RESTRICTED_PROVIDERS` ([threads.md](threads.md)). TikTok and LinkedIn Page still have only the first switch.
+
 ### Can't work, or not safe for customers
 
 | Platform | Why not |

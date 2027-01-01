@@ -44,18 +44,18 @@ it('has a complete static sample and limits new connections to supported account
   }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual([
-    'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Telegram channels and groups', 'Tumblr', 'WordPress', 'X',
+    'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Telegram channels and groups', 'Threads', 'Tumblr', 'WordPress', 'X',
   ]);
   // Platforms still waiting for approval are named under the logos, never shown as open.
   const coming = Array.from(home.querySelectorAll('.coming li'), (el) => el.textContent);
-  expect(coming).toEqual(['LinkedIn Pages', 'Google Business Profile', 'YouTube', 'TikTok', 'Pinterest', 'Threads']);
+  expect(coming).toEqual(['LinkedIn Pages', 'Google Business Profile', 'YouTube', 'TikTok', 'Pinterest']);
   expect(home.querySelector('.coming :is(a, img)')).toBeNull();
   // OURS (2026-12-20): every platform the app shows outside the public list,
   // with those a review still limits last and labelled.
   expect(Array.from(accounts.querySelectorAll('#earlier summary span'), (el) => el.textContent))
-    .toEqual(['TikTok', 'Threads']);
+    .toEqual(['TikTok']);
   expect(Array.from(accounts.querySelectorAll('#earlier summary small'), (el) => el.textContent))
-    .toEqual(['Limited until review', 'Limited until review']);
+    .toEqual(['Limited until review']);
   for (const name of ['TikTok', 'Threads', 'Bluesky', 'Telegram channels and groups', 'X', 'WordPress', 'Listmonk']) {
     expect(Array.from(accounts.querySelectorAll('#next summary span'), (el) => el.textContent)).not.toContain(name);
   }

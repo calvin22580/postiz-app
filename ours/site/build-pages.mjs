@@ -65,6 +65,7 @@ const lastModified = (path) => ({
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-30'])),
   '/channels/x/': '2026-12-30',
   '/channels/telegram/': '2026-12-30',
+  '/channels/threads/': '2027-01-01',
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
   [ACCOUNTS_PATH]: '2026-12-29',
   [UPDATES_PATH]: '2026-12-29',
