@@ -230,8 +230,8 @@ export const notYetLine = (accountsPath) => `New accounts can’t connect ${list
 // iso the same date as YYYY-MM-DD.
 export const updates = [
   {
-    date: '01/01/2027',
-    iso: '2027-01-01',
+    date: '02/01/2027',
+    iso: '2027-01-02',
     anchor: 'threads',
     title: 'Threads is open to new accounts',
     icons: ['threads'],
