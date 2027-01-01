@@ -83,7 +83,8 @@ it.each(searches)('answers the search for %s first, with sources and the questio
   expect(description.length).toBeLessThanOrEqual(160);
   expect(doc.querySelectorAll('h1')).toHaveLength(1);
   expect(main.querySelector('.hero .lede')?.textContent).toContain(own);
-  expect(main.querySelector('.hero .small')?.textContent).toBe(`Checked on ${CHANNELS_CHECKED}. We make Kanosena.`);
+  const checked = (examples as Record<string, { checked?: string }>)[slug].checked ?? CHANNELS_CHECKED;
+  expect(main.querySelector('.hero .small')?.textContent).toBe(`Checked on ${checked}. We make Kanosena.`);
 
   // The platform's own tool comes before ours, and every row fills every column.
   const rows = Array.from(main.querySelectorAll('#options tbody tr'), (row) => Array.from(row.children, (cell) => cell.textContent));
@@ -94,7 +95,7 @@ it.each(searches)('answers the search for %s first, with sources and the questio
   }
   expect(rows.map(([where]) => where).indexOf('Kanosena')).toBe(rows.length - 1);
   const source = main.querySelector('#options .fine')!;
-  expect(source.textContent).toContain('Checked on ' + CHANNELS_CHECKED);
+  expect(source.textContent).toContain('Checked on ' + checked);
   const links = Array.from(source.querySelectorAll('a'), (a) => a.getAttribute('href')!);
   expect(links.length).toBeGreaterThan(1);
   for (const link of links) expect(link).toMatch(/^https:\/\//);

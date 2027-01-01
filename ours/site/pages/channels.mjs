@@ -3,7 +3,7 @@
 // Rules for this file (FORK_RULES.md, product rules):
 // - What a platform can do by itself comes from its own pages, or a named and
 //   dated source where they don't say, linked under the table and read on
-//   CHANNELS_CHECKED. Say when a page gives no limit.
+//   CHANNELS_CHECKED, or the guide's own checked date. Say when a page gives no limit.
 // - The Facebook and Instagram pages are about connecting them to Kanosena.
 //   How to schedule on them belongs to the guide at SCHEDULE_PATH, so the two
 //   don't compete for one search.
@@ -200,6 +200,7 @@ export const examples = {
   },
   threads: {
     name: 'Threads',
+    checked: '01/01/2027',
     title: 'Schedule Threads posts: free or paid',
     description: 'How to schedule Threads posts for free in Threads itself, what it can’t do, and when a paid calendar beside your other accounts helps.',
     heading: 'How to <span class="hl">schedule Threads posts</span>',
@@ -377,7 +378,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, needs, choose, options, sources, questions, business, photo, alt, subject, post, tags, guide, guideHtml, steps, tip, metaTools, attached = true } = example;
+  const { name, title, description, heading, intro, needs, choose, options, sources, questions, business, photo, alt, subject, post, tags, guide, guideHtml, steps, tip, metaTools, attached = true, checked = CHANNELS_CHECKED } = example;
   const others = available.filter(other => other !== platform);
   const mark = (of, size) => `<img src="/platforms/large/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
   // One drawing of the app for each step, with this page's example in it.
@@ -398,7 +399,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
         <a class="btn btn-butter" href="/?example=${icon}#try">Plan this post in the demo</a>
         <a href="#steps">How to connect</a>
       </div>
-      <p class="small">Checked on ${CHANNELS_CHECKED}. We make Kanosena.</p>`,
+      <p class="small">Checked on ${checked}. We make Kanosena.</p>`,
     panel: `<figure class="single post-example">
         <figcaption><img src="/platforms/large/${icon}.png" width="40" height="40" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
         <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
@@ -415,7 +416,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
         <p>${esc(choose)}${guideHtml ? ' ' + guideHtml : ''}</p>
       </div>
       ${table(esc, `Ways to schedule on ${name}`, ['Where', 'Can it schedule?', 'Limits to know', 'Best for'], options, ' stacked')}
-      <p class="fine">Checked on ${CHANNELS_CHECKED}. Sources: ${sourceList(esc, sources)}.</p>
+      <p class="fine">Checked on ${checked}. Sources: ${sourceList(esc, sources)}.</p>
     </div>
   </section>
 

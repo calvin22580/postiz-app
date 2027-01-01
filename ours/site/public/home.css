@@ -414,8 +414,8 @@ noscript .cap{padding:0 24px 20px}
   .hero .small{font-size:14px}
   h1{font-size:min(11.4vw,64px);line-height:1.04;text-wrap:balance}
   h1>span{display:inline}
-  .networks{gap:14px;max-width:230px}
-  .networks a{width:67px;height:67px;border-radius:17px}
+  .networks{gap:12px;max-width:264px}
+  .networks a{width:57px;height:57px;border-radius:15px}
   .coming{gap:8px}
   .coming li{min-height:42px;padding:0 14px;font-size:15px}
   /* The business gets its own line, so nothing below moves when it changes. */
