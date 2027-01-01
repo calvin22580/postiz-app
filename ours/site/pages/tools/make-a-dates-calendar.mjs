@@ -246,7 +246,7 @@ export function page(esc) {
       ['With a source to check', String(checked), 'The rest follow a simple rule, such as the second Sunday in November'],
       ['Calendars to subscribe to', String(feeds.length), 'One for each nation and each kind of day'],
     ]),
-    body: `<section id="pick" class="band butter ph-no-capture">
+    body: `<section id="pick" class="band butter">
     <div class="wrap split">
       <div><h2>What should be in it?</h2>
         <p>Start with everything, or untick what you don’t need. What you pick here stays in your browser: it isn’t sent to us or saved.</p>
@@ -270,7 +270,7 @@ export function page(esc) {
     <script type="application/json" id="parts">${JSON.stringify(parts).replace(/</g, '\\u003c')}</script>
   </section>
 
-  <section id="dates" class="ph-no-capture">
+  <section id="dates">
     <div class="wrap">
       <div class="section-head">
         <h2>Your <span class="hl">dates</span></h2>
@@ -290,7 +290,7 @@ export function page(esc) {
     </div>
   </section>
 
-  <section id="subscribe" class="band ph-no-capture">
+  <section id="subscribe" class="band">
     <div class="wrap">
       <div class="section-head">
         <h2>Subscribe, and <span class="hl">get our changes</span></h2>
@@ -318,7 +318,7 @@ export function page(esc) {
     </div>
   </section>
 
-  <section id="embed" class="ph-no-capture">
+  <section id="embed">
     <div class="wrap split">
       <div><h2>Show the next few on your website</h2>
         <p>Paste this where you want the list to appear. It moves on by itself as days pass, and it has no adverts or tracking. We don’t set any cookies.</p>

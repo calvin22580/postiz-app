@@ -17,18 +17,16 @@ const VERSION = '1';
 
 export type Purpose = 'analytics' | 'adverts';
 // 'withdrawn' is a no that our server still has to hear about: it may hold the
-// click reference from when they signed up, perhaps in another browser. With
-// 'unmatched' it answered that nobody is signed in, or someone who owns no
-// business, so the app asks again whenever someone signs in here.
-export type Answer = 'yes' | 'no' | 'withdrawn' | 'unmatched' | null;
+// click reference from when they signed up, perhaps in another browser.
+export type Answer = 'yes' | 'no' | 'withdrawn' | null;
 export type Choice = Record<Purpose, Answer>;
 
-const MARKS: Record<string, Answer> = { y: 'yes', n: 'no', w: 'withdrawn', u: 'unmatched' };
+const MARKS: Record<string, Answer> = { y: 'yes', n: 'no', w: 'withdrawn' };
 const mark = (answer: Answer) => Object.keys(MARKS).find((key) => MARKS[key] === answer) ?? '-';
 
-// app.kanosena.com and kanosena.com, with or without www, share their cookies.
-// Any other host, such as localhost, keeps its own.
-export const siteOf = (host: string) => host.replace(/^(app|www)\./, '');
+// app.kanosena.com and kanosena.com share their cookies. Any other host, such
+// as localhost, keeps its own.
+export const siteOf = (host: string) => host.replace(/^app\./, '');
 const domain = (host: string) =>
   /[a-z]/i.test(host) && siteOf(host).includes('.') ? `; Domain=${siteOf(host)}` : '';
 
@@ -47,75 +45,27 @@ const writeCookie = (name: string, value: string, seconds: number) => {
 };
 
 export const parseChoice = (value: string): Choice => {
-  const [, analytics, adverts] = value.match(new RegExp(`^${VERSION}\\.([ynwu-])([ynwu-])$`)) ?? [];
+  const [, analytics, adverts] = value.match(new RegExp(`^${VERSION}\\.([ynw-])([ynw-])$`)) ?? [];
   return { analytics: MARKS[analytics] ?? null, adverts: MARKS[adverts] ?? null };
 };
 
-// An answer this browser wouldn't keep because it blocks cookies, for as long
-// as the page is open. Never a yes: nothing optional runs without the cookie.
-let unkept = '';
-
 // The cookie as it stands, a plain string so React can compare it.
-export const savedChoice = () => unkept || readCookie(CHOICE_COOKIE);
+export const savedChoice = () => readCookie(CHOICE_COOKIE);
 export const readChoice = () => parseChoice(savedChoice());
 
-const writeChoice = ({ analytics, adverts }: Choice) => {
-  const value = `${VERSION}.${mark(analytics)}${mark(adverts)}`;
-  writeCookie(CHOICE_COOKIE, value, CHOICE_KEPT);
-  unkept = readCookie(CHOICE_COOKIE) === value ? '' : value.replace(/y/g, 'n');
-  window.dispatchEvent(new Event(CHOICE_EVENT));
-};
-
-// How often this page was told yes or no to adverts. Our server's answer counts
-// only for the no it was asked about, not for a newer one.
-let given = 0;
-
 export const saveChoice = (answers: Partial<Choice>) => {
-  if (answers.adverts) given++;
   const next = { ...readChoice(), ...answers };
   if (answers.adverts === 'no') next.adverts = 'withdrawn';
   if (next.adverts !== 'yes') forgetClick();
-  writeChoice(next);
+  writeCookie(CHOICE_COOKIE, `${VERSION}.${mark(next.analytics)}${mark(next.adverts)}`, CHOICE_KEPT);
+  window.dispatchEvent(new Event(CHOICE_EVENT));
 };
 
-// Asks our server to forget what it holds: now, and again a little later each
-// time it can't be reached, until the page closes or the answer changes. A no it
-// hasn't heard stays 'withdrawn', so the next page asks again.
-const FIRST_WAIT = 5_000;
-const LONGEST_WAIT = 5 * 60_000;
-const DEADLINE = 10_000; // no answer by then counts as not reached
-export const isWithdrawn = ({ adverts }: Choice) => adverts === 'withdrawn' || adverts === 'unmatched';
-export const tellWithdrawal = (send: () => Promise<Response | undefined>) => {
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const heard = async (): Promise<Answer> => {
-    try {
-      const response = await send();
-      if (response?.ok) return (await response.json()).forgotten ? 'no' : 'unmatched';
-      return response?.status === 401 ? 'unmatched' : null;
-    } catch {
-      return null;
-    }
-  };
-  const late = () => new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), DEADLINE)));
-  const ask = async (wait: number): Promise<void> => {
-    // Answered again in another tab, or heard from there: this page follows.
-    if (!isWithdrawn(readChoice())) return void window.dispatchEvent(new Event(CHOICE_EVENT));
-    const about = given;
-    const adverts = await Promise.race([heard(), late()]);
-    if (stopped) return;
-    clearTimeout(timer);
-    if (about !== given) return ask(FIRST_WAIT);
-    const choice = readChoice();
-    if (!adverts) timer = setTimeout(() => ask(Math.min(wait * 2, LONGEST_WAIT)), wait);
-    else if (!isWithdrawn(choice)) window.dispatchEvent(new Event(CHOICE_EVENT));
-    else if (choice.adverts !== adverts) writeChoice({ ...choice, adverts });
-  };
-  void ask(FIRST_WAIT);
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-  };
+// The server has forgotten what it held.
+export const withdrawalTold = () => {
+  if (readChoice().adverts !== 'withdrawn') return;
+  writeCookie(CHOICE_COOKIE, `${VERSION}.${mark(readChoice().analytics)}n`, CHOICE_KEPT);
+  window.dispatchEvent(new Event(CHOICE_EVENT));
 };
 
 // Also when they come back to this tab: they may have changed it on the other site.

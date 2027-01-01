@@ -61,7 +61,7 @@ export function page(esc) {
       ['People pay, donate or buy', 'It could be a lottery', 'Read the Gambling Commission’s page first'],
       ['The best entry wins', 'A competition', 'It needs judging rules, so it isn’t covered here'],
     ]),
-    body: `<section id="make" class="band butter ph-no-capture">
+    body: `<section id="make" class="band butter">
     <div class="wrap">
       <div class="section-head">
         <h2>About your giveaway</h2>
@@ -132,7 +132,7 @@ export function page(esc) {
     </div>
   </section>
 
-  <section id="made" class="made ph-no-capture">
+  <section id="made" class="made">
     <div class="wrap">
       <div class="section-head">
         <h2>Your <span class="hl">giveaway</span></h2>

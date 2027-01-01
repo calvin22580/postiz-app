@@ -21,6 +21,7 @@ const channels = [
   ['bluesky', 'Never use your main Bluesky password', 'up to 300 characters'],
   ['x', 'up to 100 X posts a month, without links', 'Leave links out'],
   ['telegram', 'admin of the Telegram channel or group', '1,024 with a picture'],
+  ['threads', 'sign in to it on Threads’ own screen', 'one topic tag on each post'],
   ['wordpress', 'your own WordPress site with an https:// address', 'Attached pictures aren’t published'],
   ['listmonk', 'run their own Listmonk newsletter server', 'Attached pictures aren’t sent'],
 ].filter(isOpen);
@@ -33,6 +34,7 @@ const searches = [
   ['bluesky', 'Bluesky scheduler', 'Not in the Bluesky app'],
   ['x', 'Schedule posts on X', 'You can do it for free on X itself'],
   ['telegram', 'Schedule Telegram channel posts', 'Telegram does it for free'],
+  ['threads', 'Schedule Threads posts', 'Threads does it for free'],
   ['wordpress', 'schedule WordPress posts', 'WordPress schedules its own posts'],
   ['listmonk', 'schedule a Listmonk campaign', 'Listmonk schedules its own campaigns'],
 ].filter(isOpen);
@@ -81,7 +83,8 @@ it.each(searches)('answers the search for %s first, with sources and the questio
   expect(description.length).toBeLessThanOrEqual(160);
   expect(doc.querySelectorAll('h1')).toHaveLength(1);
   expect(main.querySelector('.hero .lede')?.textContent).toContain(own);
-  expect(main.querySelector('.hero .small')?.textContent).toBe(`Checked on ${CHANNELS_CHECKED}. We make Kanosena.`);
+  const checked = (examples as Record<string, { checked?: string }>)[slug].checked ?? CHANNELS_CHECKED;
+  expect(main.querySelector('.hero .small')?.textContent).toBe(`Checked on ${checked}. We make Kanosena.`);
 
   // The platform's own tool comes before ours, and every row fills every column.
   const rows = Array.from(main.querySelectorAll('#options tbody tr'), (row) => Array.from(row.children, (cell) => cell.textContent));
@@ -92,7 +95,7 @@ it.each(searches)('answers the search for %s first, with sources and the questio
   }
   expect(rows.map(([where]) => where).indexOf('Kanosena')).toBe(rows.length - 1);
   const source = main.querySelector('#options .fine')!;
-  expect(source.textContent).toContain('Checked on ' + CHANNELS_CHECKED);
+  expect(source.textContent).toContain('Checked on ' + checked);
   const links = Array.from(source.querySelectorAll('a'), (a) => a.getAttribute('href')!);
   expect(links.length).toBeGreaterThan(1);
   for (const link of links) expect(link).toMatch(/^https:\/\//);

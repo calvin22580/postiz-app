@@ -9,8 +9,8 @@ import clsx from 'clsx';
 import { usePathname } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import {
-  clickInAddress, isWithdrawn, keepClick, parseChoice, savedChoice, savedClick, saveChoice, subscribeChoice, mustAsk,
-  tellWithdrawal, toChange, type Purpose,
+  clickInAddress, keepClick, parseChoice, savedChoice, savedClick, saveChoice, subscribeChoice, mustAsk, toChange,
+  withdrawalTold, type Purpose,
 } from '@gitroom/helpers/ours/cookie.choice';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
@@ -28,7 +28,7 @@ export const agreedClick = () => savedClick() || undefined;
 type State = {
   // what is switched on; the "Cookie settings" links show only then
   on: Record<Purpose, boolean>;
-  owner: { userId: string; orgId: string; staff: boolean } | null;
+  owner: { userId: string; orgId: string; ownsIt: boolean; staff: boolean } | null;
   settingsOpen: boolean;
 };
 let state: State = { on: { analytics: false, adverts: false }, owner: null, settingsOpen: false };
@@ -49,12 +49,12 @@ const useVisitor = () => useSyncExternalStore(subscribe, () => state, () => empt
 // Rendered by the signed-in footer. Draws nothing.
 export const AnalyticsOwner: FC = () => {
   const user = useUser();
-  const { id: userId = '', orgId = '', impersonate = false } = user ?? {};
+  const { id: userId = '', orgId = '', role, impersonate = false } = user ?? {};
   useEffect(() => {
     if (!userId) return;
-    update({ owner: { userId, orgId, staff: !!impersonate } });
+    update({ owner: { userId, orgId, ownsIt: role === 'SUPERADMIN', staff: !!impersonate } });
     return () => update({ owner: null });
-  }, [userId, orgId, impersonate]);
+  }, [userId, orgId, role, impersonate]);
   return null;
 };
 
@@ -99,12 +99,14 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
     if (adverts && choice.adverts === 'yes') keepClick(click);
   }, [adverts, choice.adverts]);
 
-  // They said no, here or on the website: our server forgets any click it holds
-  // for the businesses they own, whichever one is open.
-  const tell = isWithdrawn(choice) && !!userId && !owner?.staff;
+  // The owner said no, here or on the website: our server forgets any click it holds.
+  const tell = choice.adverts === 'withdrawn' && !!owner?.ownsIt && !owner.staff;
   useEffect(() => {
-    if (tell) return tellWithdrawal(() => fetch('/ours/ad-results/forget', { method: 'POST' }));
-  }, [tell, fetch, userId]);
+    if (!tell) return;
+    fetch('/ours/ad-results/forget', { method: 'POST' })
+      .then((response) => response?.ok && withdrawalTold())
+      .catch(() => {}); // tried again on the next page
+  }, [tell, fetch, pathname]);
 
   const on = { analytics: !!posthogKey, adverts };
   const shown = toChange(on);

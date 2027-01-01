@@ -105,10 +105,8 @@ export const platforms = [
   },
   {
     name: 'Threads',
-    wall: true,
-    limitedAccess: true,
-    review: true,
-    note: 'Shown in some workspaces while Meta reviews our Threads access. Until Meta approves it, only our own test accounts can connect Threads.',
+    icon: 'threads',
+    note: 'Up to 500 characters a post. Replies you add go out under it. From 22/03/2027, Threads lets apps post only for public profiles of people aged 18 or over.',
     status: 'now',
     sees: 'Your Threads profile’s ID, username and picture.',
     does: 'Publish the posts you approve, add the follow-up replies you wrote under them, and show you views, likes, replies, reposts and quotes for those posts. We don’t read, hide or answer other people’s replies.',
@@ -223,7 +221,7 @@ export const connectable = platforms.filter((p) => p.status === 'now' && !p.limi
 
 // The names people look for before they sign up. Each leaves these sentences by
 // itself once new customers can connect it.
-export const LOOKED_FOR = ['LinkedIn Pages', 'TikTok', 'YouTube', 'Pinterest', 'Threads', 'X', 'Google Business Profile'];
+export const LOOKED_FOR = ['LinkedIn Pages', 'TikTok', 'YouTube', 'Pinterest', 'X', 'Google Business Profile'];
 export const notYet = LOOKED_FOR.filter((name) => !connectable.some((p) => p.name === name)).map((name) => name.replace(' Pages', ''));
 export const list = (names, type = 'disjunction') => new Intl.ListFormat('en-GB', { type }).format(names);
 export const notYetLine = (accountsPath) => `New accounts can’t connect ${list(notYet)}. See <a href="${accountsPath}">every account you can connect</a>.`;
@@ -231,6 +229,15 @@ export const notYetLine = (accountsPath) => `New accounts can’t connect ${list
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '02/01/2027',
+    iso: '2027-01-02',
+    anchor: 'threads',
+    title: 'Threads is open to new accounts',
+    icons: ['threads'],
+    bodyHtml:
+      'Meta has approved our Threads access, so new accounts can now connect a Threads profile. You sign in on Threads’ own screen. A post can hold up to 500 characters, and replies you add go out under it.',
+  },
   {
     date: '29/12/2026',
     iso: '2026-12-29',

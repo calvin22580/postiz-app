@@ -87,6 +87,8 @@ it('opens with the saved time zone when the browser’s storage is full', async 
 
 it('says whose times the calendar shows only while the device keeps others', () => {
   browser('Asia/Dubai');
+  // worked out again for that browser, not for the clock of the machine the tests run on
+  setUserTimezone(null);
   const { container, rerender } = render(createElement(WhoseTimes));
   expect(container.textContent).toBe('Times here are London time. Change it in Settings');
   setUserTimezone('Asia/Dubai');

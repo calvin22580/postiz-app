@@ -11,7 +11,6 @@ import { setSentryUserContext } from '@gitroom/nestjs-libraries/sentry/initializ
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { refuseWhileAway } from '@gitroom/nestjs-libraries/ours/sign-in/unavailable'; // OURS (2026-12-23)
 import { refuseOutsideBusiness } from '@gitroom/nestjs-libraries/ours/team/team.membership'; // OURS (2026-12-27)
-import { websiteOrigins } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.config'; // OURS (2026-12-29)
 
 export const removeAuth = (res: Response) => {
   res.cookie('auth', '', {
@@ -78,7 +77,6 @@ export const trustedOrigins = (path?: string) => [
   ...(process.env.MAIN_URL && path && mainUrlPaths.includes(path)
     ? [process.env.MAIN_URL]
     : []),
-  ...websiteOrigins(path), // OURS (2026-12-29): a no to advert cookies on kanosena.com, that one path only
   // Optional: the Canva app calls the public API from its iframe origin
   // (browsers send it lowercase, e.g. https://app-aabbcc.canva-apps.com)
   ...(process.env.CANVA_APP_ORIGIN

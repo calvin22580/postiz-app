@@ -9,7 +9,7 @@ import { TrialChannelRepository } from './trial.channel.repository';
 // (ours/docs/platform-review/more-platforms.md). New owners see them in this
 // order: most start with Facebook.
 const publicChannels = new Set([
-  'facebook', 'instagram', 'x', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram',
+  'facebook', 'instagram', 'threads', 'x', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram',
 ]);
 
 @Injectable()

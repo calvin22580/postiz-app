@@ -43,7 +43,6 @@
 <script defer src="/trade.js"></script>
 <script defer src="/reach.js"></script>
 <script defer src="/demo.js"></script>
-<script type="module" src="/visitors/visitors.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -162,9 +161,9 @@
     </div>
     <div class="wrap wall">
       <h2>Connect these today</h2>
-      <ul class="networks"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/large/facebook.png" width="36" height="36" alt="">Facebook Pages</a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/large/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a></li><li><a href="/channels/bluesky/" title="Bluesky"><img src="/platforms/large/bluesky.png" width="36" height="36" alt="">Bluesky</a></li><li><a href="/channels/x/" title="X"><img src="/platforms/large/x.png" width="36" height="36" alt="">X</a></li><li><a href="/channels/telegram/" title="Telegram channels and groups"><img src="/platforms/large/telegram.png" width="36" height="36" alt="">Telegram channels and groups</a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/large/discord.png" width="36" height="36" alt="">Discord servers</a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/large/tumblr.png" width="36" height="36" alt="">Tumblr</a></li><li><a href="/channels/wordpress/" title="WordPress"><img src="/platforms/large/wordpress.png" width="36" height="36" alt="">WordPress</a></li><li><a href="/channels/listmonk/" title="Listmonk"><img src="/platforms/large/listmonk.png" width="36" height="36" alt="">Listmonk</a></li></ul>
+      <ul class="networks"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/large/facebook.png" width="36" height="36" alt="">Facebook Pages</a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/large/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a></li><li><a href="/channels/threads/" title="Threads"><img src="/platforms/large/threads.png" width="36" height="36" alt="">Threads</a></li><li><a href="/channels/bluesky/" title="Bluesky"><img src="/platforms/large/bluesky.png" width="36" height="36" alt="">Bluesky</a></li><li><a href="/channels/x/" title="X"><img src="/platforms/large/x.png" width="36" height="36" alt="">X</a></li><li><a href="/channels/telegram/" title="Telegram channels and groups"><img src="/platforms/large/telegram.png" width="36" height="36" alt="">Telegram channels and groups</a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/large/discord.png" width="36" height="36" alt="">Discord servers</a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/large/tumblr.png" width="36" height="36" alt="">Tumblr</a></li><li><a href="/channels/wordpress/" title="WordPress"><img src="/platforms/large/wordpress.png" width="36" height="36" alt="">WordPress</a></li><li><a href="/channels/listmonk/" title="Listmonk"><img src="/platforms/large/listmonk.png" width="36" height="36" alt="">Listmonk</a></li></ul>
       <h3>On the way, once each platform approves us</h3>
-      <ul class="coming"><li>LinkedIn Pages</li><li>Google Business Profile</li><li>YouTube</li><li>TikTok</li><li>Pinterest</li><li>Threads</li></ul>
+      <ul class="coming"><li>LinkedIn Pages</li><li>Google Business Profile</li><li>YouTube</li><li>TikTok</li><li>Pinterest</li></ul>
       <p><a href="/connected-accounts/">What each account can do</a></p>
     </div>
   </div>
@@ -200,7 +199,7 @@
       <div class="plans">
         <h2>Pick a plan by how many channels you need</h2>
         <p class="lede">Start any of them with a 7-day trial for £0.</p>
-        <p class="cap">New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile. See <a href="/connected-accounts/">every account you can connect</a>.</p>
+        <p class="cap">New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest or Google Business Profile. See <a href="/connected-accounts/">every account you can connect</a>.</p>
         <fieldset class="pay">
           <legend>After the trial, pay</legend>
           <label><input type="radio" name="pay" checked>Monthly</label>
@@ -391,7 +390,7 @@
     </div>
   </section>
 
-  <section id="calendar-to-try" class="ph-no-capture">
+  <section id="calendar-to-try">
     <div class="wrap"><h2>Rather write your own? <br>Try a month for <span class="trade"><img id="face" src="/photos/buns.webp" width="840" height="600" alt=""><em id="word">cafés</em></span></h2></div>
     <div class="stage">
       <div class="chips">
@@ -519,6 +518,7 @@
           <fieldset id="channels"><legend>Accounts</legend>
             <label><input type="checkbox" value="facebook" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/large/facebook.png"><span>Facebook</span></label>
             <label><input type="checkbox" value="instagram" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/large/instagram.png"><span>Instagram</span></label>
+            <label><input type="checkbox" value="threads" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/large/threads.png"><span>Threads</span></label>
             <label><input type="checkbox" value="bluesky" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/large/bluesky.png"><span>Bluesky</span></label>
             <label><input type="checkbox" value="x" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/large/x.png"><span>X</span></label>
             <label><input type="checkbox" value="telegram" aria-describedby="error"><img width="20" height="20" loading="lazy" alt="" src="/platforms/large/telegram.png"><span>Telegram</span></label>
@@ -562,7 +562,7 @@
       <ol class="steps" role="list">
         <li>
           <div><p class="kicker">Step 1</p><h3>Bring your accounts together</h3><p>Verify your email, create your account and start your free trial. In Calendar, choose <b>Add Channel</b> to connect a supported account you manage.</p></div>
-          <ul class="connect" aria-hidden="true"><li><img src="/platforms/large/facebook.png" width="32" height="32" loading="lazy" alt=""><span>Facebook</span><b class="on">Connected</b></li><li><img src="/platforms/large/instagram.png" width="32" height="32" loading="lazy" alt=""><span>Instagram</span><b class="on">Connected</b></li><li><img src="/platforms/large/bluesky.png" width="32" height="32" loading="lazy" alt=""><span>Bluesky</span><b>Connect</b></li><li><img src="/platforms/large/x.png" width="32" height="32" loading="lazy" alt=""><span>X</span><b>Connect</b></li><li><img src="/platforms/large/telegram.png" width="32" height="32" loading="lazy" alt=""><span>Telegram</span><b>Connect</b></li><li><img src="/platforms/large/discord.png" width="32" height="32" loading="lazy" alt=""><span>Discord</span><b>Connect</b></li></ul>
+          <ul class="connect" aria-hidden="true"><li><img src="/platforms/large/facebook.png" width="32" height="32" loading="lazy" alt=""><span>Facebook</span><b class="on">Connected</b></li><li><img src="/platforms/large/instagram.png" width="32" height="32" loading="lazy" alt=""><span>Instagram</span><b class="on">Connected</b></li><li><img src="/platforms/large/threads.png" width="32" height="32" loading="lazy" alt=""><span>Threads</span><b>Connect</b></li><li><img src="/platforms/large/bluesky.png" width="32" height="32" loading="lazy" alt=""><span>Bluesky</span><b>Connect</b></li><li><img src="/platforms/large/x.png" width="32" height="32" loading="lazy" alt=""><span>X</span><b>Connect</b></li><li><img src="/platforms/large/telegram.png" width="32" height="32" loading="lazy" alt=""><span>Telegram</span><b>Connect</b></li></ul>
         </li>
         <li>
           <div><p class="kicker">Step 2</p><h3>Write it once, not once per app</h3><p>Choose <b>Create Post</b> and tick the accounts it’s for. Type your text or paste it in, then add a photo. You see a preview before it goes out.</p></div>
@@ -641,13 +641,13 @@
         <details><summary>Who writes the posts?</summary><p>AI does, from your photos, any words you add and what we know about your business. We send all of that, including every photo you choose, to Anthropic, whose AI writes and checks the posts, so leave out any photo you wouldn’t want to share. We also check each one for prices and claims you haven’t given us. It can still get things wrong, so read them before they go out.</p></details>
         <details><summary>Can I say yes to each post first?</summary><p>Yes. Choose Change, above the button, and tick “Ask me before every post”. Kanosena still writes them all, but none is scheduled until you’ve read it and pressed Schedule. We remember your choice for next time.</p></details>
         <details><summary>Will they sound like me?</summary><p>They’re short and plain, written as the person who did the work. Choose Business in the menu to set your tone of voice and add facts about your business, and the posts use both. Kanosena doesn’t read your old posts, so change any words that aren’t yours when you read them through.</p></details>
-        <details><summary>Where can posts from my photos go?</summary><p>Facebook, Instagram, X, Bluesky, Telegram and Tumblr. For Discord, WordPress and Listmonk, write the post yourself in the calendar.</p></details>
+        <details><summary>Where can posts from my photos go?</summary><p>Facebook, Instagram, Threads, X, Bluesky, Telegram and Tumblr. For Discord, WordPress and Listmonk, write the post yourself in the calendar.</p></details>
         <details><summary>How many photos can I send?</summary><p>Up to 20 at a time, and about eight piles that size in any four weeks. Photos of the same job can share a post, and we leave out blurred ones and near copies, so you’ll often get fewer posts than photos. You can always post more photos from the calendar, with your own words.</p></details>
         <details><summary>What if I don’t know what to post?</summary><p>Choose photos of your latest work and let Kanosena write the posts. No photos to hand? Start with <a href="/social-media-for/">the guide for your line of work</a>. Each one has posts to copy, the times of year to plan for and the advertising rules to know. They’re free and you don’t need an account.</p></details>
         <details><summary>Can’t I do this for free with Meta’s tools?</summary><p>Yes. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account. Our <a href="/guides/schedule-facebook-and-instagram-posts/">free guide</a> shows you how. Kanosena is for when you’d rather hand over your photos and have the posts written and scheduled, or you post in more places than those two.</p></details>
         <details><summary>Do I need to install anything?</summary><p>No. Kanosena works in your web browser, on a computer or a phone. You can close it once a post is scheduled.</p></details>
         <details><summary>Can I use posts I’ve already written?</summary><p>Yes. Verify your email, create your account and start your free trial. In Calendar, use Add Channel to connect your account. Choose Create Post and paste your text. Check the account and time before you select Schedule. A website is optional.</p></details>
-        <details><summary>Which accounts can I use?</summary><p>New Kanosena accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Bluesky, X, Telegram channels and groups, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server. Our <a href="/connected-accounts/">account guides</a> explain each one. Personal Facebook profiles aren’t supported. LinkedIn isn’t ready yet: <a href="/connected-accounts/#next">see what’s on the way</a>.</p></details>
+        <details><summary>Which accounts can I use?</summary><p>New Kanosena accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Threads, Bluesky, X, Telegram channels and groups, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server. Our <a href="/connected-accounts/">account guides</a> explain each one. Personal Facebook profiles aren’t supported. LinkedIn isn’t ready yet: <a href="/connected-accounts/#next">see what’s on the way</a>.</p></details>
         <details><summary>What if a post doesn’t go out?</summary><p>If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena. Look at the account before you post it again.</p></details>
         <details><summary>Do I need an AI assistant?</summary><p>No. Choose your photos in Kanosena, or write your own posts there. Our <a href="/ai-assistants/">optional assistant guides</a> show how to connect one.</p></details>
         <details><summary>What happens when my trial ends?</summary><p>When your trial ends, we automatically charge your card for the plan you chose, then every month or year until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged. After a cancelled trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them. You can disconnect your accounts and <a href="/data-deletion/">ask us to delete your data</a>.</p></details>

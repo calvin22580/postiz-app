@@ -65,9 +65,10 @@ const lastModified = (path) => ({
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-30'])),
   '/channels/x/': '2026-12-30',
   '/channels/telegram/': '2026-12-30',
+  '/channels/threads/': '2027-01-01',
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
-  [ACCOUNTS_PATH]: '2026-12-29',
-  [UPDATES_PATH]: '2026-12-29',
+  [ACCOUNTS_PATH]: '2027-01-02',
+  [UPDATES_PATH]: '2027-01-02',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-30'])),
   [HUB_PATH + 'vets/']: '2026-12-30',
   [HUB_PATH + 'electricians/']: '2026-12-30',
@@ -86,9 +87,9 @@ const lastModified = (path) => ({
   ...Object.fromEntries([...comparisons, ...buyerGuides].map(c => [c.path, '2026-12-30'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-30',
-  [PRIVACY_PATH]: '2027-01-01',
-  [TERMS_PATH]: '2027-01-01',
-  [DELETION_PATH]: '2027-01-01',
+  [PRIVACY_PATH]: '2026-12-30',
+  [TERMS_PATH]: '2026-12-30',
+  [DELETION_PATH]: '2026-12-30',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -123,11 +124,10 @@ const LIVE = 'open';
 const LIVE_PLANS = 'all';
 const LIVE_TRIAL_POSTS = 0;
 // OURS (2026-12-28): PostHog's project key (public by design) and whether we
-// measure ChatGPT adverts. While both are off there is no cookie question and no
-// script. The privacy policy's words come first (ours/docs/visitors.md,
-// "Switching on"). Both on from 01/01/2027.
-const LIVE_POSTHOG_KEY = 'phc_nBBo76ZenGcSD7Raqb8cgMpvmNaReJtTHaU3oyWrt4QW';
-const LIVE_ADVERT_RESULTS = true;
+// measure ChatGPT adverts. Both off: no cookie question and no script. The
+// privacy policy's words come first (ours/docs/visitors.md, "Switching on").
+const LIVE_POSTHOG_KEY = '';
+const LIVE_ADVERT_RESULTS = false;
 // OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in
 // the live app (pages/photo-story.mjs). Never release it before the app has it.
 const LIVE_PHOTOS = 'on';
@@ -1004,7 +1004,7 @@ function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap">
       <ol class="updates">
-        ${(PHOTOS ? [storyUpdate, ...updates] : updates)
+        ${(PHOTOS ? [storyUpdate, ...updates].sort((a, b) => b.iso.localeCompare(a.iso)) : updates)
           .map(
             (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>

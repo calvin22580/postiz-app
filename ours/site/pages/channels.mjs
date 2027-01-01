@@ -3,7 +3,7 @@
 // Rules for this file (FORK_RULES.md, product rules):
 // - What a platform can do by itself comes from its own pages, or a named and
 //   dated source where they don't say, linked under the table and read on
-//   CHANNELS_CHECKED. Say when a page gives no limit.
+//   CHANNELS_CHECKED, or the guide's own checked date. Say when a page gives no limit.
 // - The Facebook and Instagram pages are about connecting them to Kanosena.
 //   How to schedule on them belongs to the guide at SCHEDULE_PATH, so the two
 //   don't compete for one search.
@@ -198,6 +198,40 @@ export const examples = {
       ['Pick a time to buzz', 'A Telegram post can make every follower’s phone buzz. Pick a local time when they’d want to hear from you. Check the channel or group, then choose Schedule.'],
     ],
   },
+  threads: {
+    name: 'Threads',
+    checked: '01/01/2027',
+    title: 'Schedule Threads posts: free or paid',
+    description: 'How to schedule Threads posts for free in Threads itself, what it can’t do, and when a paid calendar beside your other accounts helps.',
+    heading: 'How to <span class="hl">schedule Threads posts</span>',
+    intro: 'Threads does it for free. Write your post, open the menu with three dots and choose Schedule. Kanosena is a paid calendar for when Threads is one of several places you post.',
+    needs: 'You need a Threads profile, and you sign in to it on Threads’ own screen when you connect. Kanosena posts as that profile.',
+    choose: 'Threads’ own scheduler is enough if Threads is all you use and you’re happy to add replies yourself once the post is out. A separate calendar is for planning Threads beside Facebook, Instagram or your website, with the replies going out by themselves.',
+    options: [
+      ['Threads', 'Yes, free for any profile', 'Up to 75 days ahead, one report says, and Meta gives no limit itself. Replies can’t be scheduled', 'Threads by itself'],
+      ['Kanosena', 'Yes, to the profile you connect', 'Up to 500 characters a post, with photos or a video. Replies you add go out under the post', 'Threads and other kinds of account'],
+    ],
+    sources: [
+      ['Up to 75 days ahead, no scheduled replies (MacRumors, 24/01/2025)', 'https://www.macrumors.com/2025/01/24/threads-now-lets-you-schedule-posts'],
+      ['No published limit, scheduled posts wait in Drafts, one topic tag a post (Sked Social, 26/10/2026)', 'https://skedsocial.com/blog/schedule-threads-posts'],
+    ],
+    questions: [
+      ['How do I schedule a post on Threads?', 'Write the post, tap the menu with three dots and choose Schedule. Pick a day and time, then tap Schedule again. The post waits in your drafts until then.'],
+      ['Can I change a scheduled Threads post?', 'Yes. Open your drafts, where scheduled posts wait, and change the words or the time, or delete it.'],
+      ['Can I schedule replies under a Threads post?', 'Not in Threads itself, the guides we read say. In Kanosena, add your replies under the first post and they go out one after another, under it.'],
+      ['Will posts I plan in Kanosena show in Threads first?', 'No. They wait in the Kanosena calendar and go to your profile at the time you picked. Until then, change or cancel them in Kanosena.'],
+    ],
+    business: 'Brook End Dog Grooming',
+    photo: 'brush',
+    alt: 'A spaniel having its ears brushed',
+    post: 'Brushing out the ears. On a spaniel, this is where the knots like to hide. Whose dog comes back from a walk wearing half the hedge?',
+    guide: 'Start a conversation, not an advert',
+    steps: [
+      ['Sign in on Threads', 'Connect Threads in Kanosena and sign in on Threads’ own screen. If you have more than one profile, check it’s the business one before you allow the connection.'],
+      ['Keep it to one idea', 'Choose Create Post and select your Threads profile. A post can hold up to 500 characters, with photos or a video. Threads shows one topic tag on each post, so leave the row of hashtags out. Add a reply under it if you have more to say.'],
+      ['Post when people chat', 'A question works best when people have time to answer. Pick a local time in the evening, check the profile, then choose Schedule.'],
+    ],
+  },
   discord: {
     name: 'Discord',
     title: 'How to schedule Discord messages on your server',
@@ -344,7 +378,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, needs, choose, options, sources, questions, business, photo, alt, subject, post, tags, guide, guideHtml, steps, tip, metaTools, attached = true } = example;
+  const { name, title, description, heading, intro, needs, choose, options, sources, questions, business, photo, alt, subject, post, tags, guide, guideHtml, steps, tip, metaTools, attached = true, checked = CHANNELS_CHECKED } = example;
   const others = available.filter(other => other !== platform);
   const mark = (of, size) => `<img src="/platforms/large/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
   // One drawing of the app for each step, with this page's example in it.
@@ -365,7 +399,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
         <a class="btn btn-butter" href="/?example=${icon}#try">Plan this post in the demo</a>
         <a href="#steps">How to connect</a>
       </div>
-      <p class="small">Checked on ${CHANNELS_CHECKED}. We make Kanosena.</p>`,
+      <p class="small">Checked on ${checked}. We make Kanosena.</p>`,
     panel: `<figure class="single post-example">
         <figcaption><img src="/platforms/large/${icon}.png" width="40" height="40" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
         <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
@@ -382,7 +416,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
         <p>${esc(choose)}${guideHtml ? ' ' + guideHtml : ''}</p>
       </div>
       ${table(esc, `Ways to schedule on ${name}`, ['Where', 'Can it schedule?', 'Limits to know', 'Best for'], options, ' stacked')}
-      <p class="fine">Checked on ${CHANNELS_CHECKED}. Sources: ${sourceList(esc, sources)}.</p>
+      <p class="fine">Checked on ${checked}. Sources: ${sourceList(esc, sources)}.</p>
     </div>
   </section>
 

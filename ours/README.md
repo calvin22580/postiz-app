@@ -606,7 +606,7 @@ The connector lives in
   as Add channel for this business, with `alreadyConnected` where it has a
   channel there (plan channel limits still apply); a platform missing from it
   is not offered to this business. Platforms named in
-  `OURS_RESTRICTED_PROVIDERS` (live: `threads,tiktok,linkedin-page`) carry a
+  `OURS_RESTRICTED_PROVIDERS` (live: `tiktok,linkedin-page`; Threads left it on 01/01/2027) carry a
   `restriction` note until their review passes. Add Channel, onboarding and the
   phone list show the same platforms as "(limited until review)", with that
   note as the tile's tooltip (`TrialChannelService.offered`, 21/12/2026). If the extra channel details

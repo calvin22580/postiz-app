@@ -257,7 +257,7 @@ describe('with photos on', () => {
       const source = readFileSync(join(photos, START_PATH, slug, 'index.html'), 'utf8');
       expect(source).not.toMatch(/href="[^"]*(?:instagram\.com|wa\.me|whatsapp|t\.me|m\.me|messenger|discord\.(?:gg|com))/i);
       const scripts = source.match(/<script(?! type="application\/(?:ld\+)?json")[^>]*>/g) ?? [];
-      expect(scripts).toEqual([...(slug === 'chatgpt' ? ['<script defer src="/start-list.js">'] : []), '<script defer src="/start-trade.js">', '<script type="module" src="/visitors/visitors.js">']);
+      expect(scripts).toEqual([...(slug === 'chatgpt' ? ['<script defer src="/start-list.js">'] : []), '<script defer src="/start-trade.js">']);
       expect(words(page(slug).querySelector('main'))).toContain('We send every photo you choose to Anthropic');
       if (slug.startsWith('chatgpt')) expect(words(page(slug).querySelector('main'))).toContain('It isn’t part of ChatGPT or connected with OpenAI.');
     }

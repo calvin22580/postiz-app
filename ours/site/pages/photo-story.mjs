@@ -4,7 +4,7 @@
 // The steps and button words are the app's own. Like the app, an example post
 // says only what its picture shows, in the plain voice the app writes in, and
 // the last photo is one it asks about.
-export const PHOTO_CHANNELS = 'Facebook, Instagram, X, Bluesky, Telegram and Tumblr';
+export const PHOTO_CHANNELS = 'Facebook, Instagram, Threads, X, Bluesky, Telegram and Tumblr';
 export const PHOTO_LIMIT = 'Up to 20 at a time, and about eight piles that size in any four weeks. Photos of the same job can share a post, and we leave out blurred ones and near copies, so you’ll often get fewer posts than photos. You can always post more photos from the calendar, with your own words.';
 // On the updates page, dated the day the feature goes live.
 export const storyUpdate = {

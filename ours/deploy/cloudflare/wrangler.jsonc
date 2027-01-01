@@ -112,7 +112,7 @@
     // until review)" (21/12/2026). Take one out when its review passes, in
     // the same pull request that updates kanosena.com's connected-accounts page
     // (ours/site/pages/company.mjs).
-    "OURS_RESTRICTED_PROVIDERS": "threads,tiktok,linkedin-page",
+    "OURS_RESTRICTED_PROVIDERS": "tiktok,linkedin-page",
     // Brand memory and "What we've learned": the Memory keeper learns from the
     // owner's changes how they like posts written, and /learned shows every
     // lesson so they can change, switch off or delete it. On from 11/12/2026
@@ -124,15 +124,6 @@
     // PHOTO_POSTS_CONFIRMED=true on the deploy command. Switching on, the check
     // on release day and going back: ours/docs/photo-posts.md.
     "OURS_PHOTO_POSTS": "true",
-    // How people use the app and kanosena.com, with PostHog in the EU, only for
-    // people who said yes. This is our project's key, public by design: it can
-    // only send events. See ours/docs/visitors.md.
-    "OURS_POSTHOG_KEY": "phc_nBBo76ZenGcSD7Raqb8cgMpvmNaReJtTHaU3oyWrt4QW",
-    // What our ChatGPT adverts led to is told to OpenAI, only for people who
-    // said yes (Calvin's go, 29/12/2026). This is our pixel's public ID. Off
-    // until its key is on the Worker too: `wrangler secret put
-    // OURS_OPENAI_ADS_API_KEY`, never here. See ours/docs/visitors.md.
-    "OURS_OPENAI_ADS_PIXEL_ID": "KM9U1BrnNrnXGo8iSBqc5P",
     // App emails (password resets, activation, notifications) go through
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
@@ -203,9 +194,11 @@
     // wordpress and listmonk are shown from 21/12/2026: no platform review;
     // the owner connects their own site or server with a password or token
     // they create for us. Tested against real servers, legal wording live.
-    // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
-    // off, so only our test accounts see it; until approval only the Threads
-    // Tester can connect). See ours/docs/platform-review/threads.md.
+    // threads is shown from 10/12/2026. Meta approved its four permissions
+    // (review sent 20/12/2026, approved by 01/01/2027), so any Threads profile
+    // can connect (from 22/03/2027 only public profiles of people aged 18 or
+    // over, Meta's rule), and new workspaces are offered it (publicChannels in
+    // trial.channel.service.ts). See ours/docs/platform-review/threads.md.
     // tiktok is shown: the app "Kanosena" is live in production (11/12/2026)
     // and the Worker has used its production keys since 19/12/2026, so the
     // connect works for any TikTok account, not only Sandbox target users.

@@ -4,7 +4,7 @@
 // to the pages only while something in it is switched on. The question, its
 // answer and what PostHog may see are the app's own, imported from there.
 import {
-  clickInAddress, keepClick, mustAsk, readChoice, saveChoice, subscribeChoice, tellWithdrawal, toChange,
+  clickInAddress, keepClick, mustAsk, readChoice, saveChoice, subscribeChoice, toChange,
   type Purpose,
 } from '@gitroom/helpers/ours/cookie.choice';
 import { choiceWords as words } from '@gitroom/frontend/ours/analytics/choice.words';
@@ -63,6 +63,11 @@ const close = () => {
 
 const answer = (shown: Purpose[], yes: Purpose[]) => {
   if (!yes.includes('analytics')) stopAnalytics();
+  // Someone signed in to the app takes back their yes here: our server forgets
+  // at once. Nothing can be read from the answer, so the app tells it again.
+  if (settings && shown.includes('adverts') && !yes.includes('adverts')) {
+    fetch(FORGET, { method: 'POST', mode: 'no-cors', credentials: 'include', keepalive: true }).catch(() => {});
+  }
   close();
   saveChoice(Object.fromEntries(shown.map((purpose) => [purpose, yes.includes(purpose) ? 'yes' : 'no'])));
   keepClick(click);
@@ -136,18 +141,9 @@ const openSettings = () => {
   draw();
 };
 
-// Whatever they said, here or in the app, takes effect at once. Someone signed
-// in to the app may say no here: our server forgets the click it holds. If it
-// can't tell whose no it is, the app asks once they sign in, in this browser.
-let telling: (() => void) | null = null;
+// Whatever they said, here or in the app, takes effect at once.
 const follow = () => {
   const choice = readChoice();
-  if (choice.adverts !== 'withdrawn') {
-    telling?.();
-    telling = null;
-  } else if (!telling) {
-    telling = tellWithdrawal(() => fetch(FORGET, { method: 'POST', credentials: 'include', keepalive: true }));
-  }
   if (on.analytics && choice.analytics === 'yes') startAnalytics(POSTHOG_KEY, null);
   else stopAnalytics();
   if (settings) return;

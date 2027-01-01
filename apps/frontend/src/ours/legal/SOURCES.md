@@ -52,7 +52,7 @@ pressing "Create and schedule" is the owner's approval (s.4).
 | Stripe | Yes (sandbox; live after Calvin's go) | Privacy s.2 "Payments", s.6 |
 | Google Gemini API (photo touch-ups) | No: PR 54 unmerged, no key | Privacy s.2, s.4, s.6 (live since 11/12/2026, ahead of the feature) |
 | DataForSEO ("Searches that matter") | No: `OURS_SEARCH_REPORT` off, no account | Privacy s.2, s.6 |
-| PostHog (EU) | Yes, from 01/01/2027, only after a yes: `OURS_POSTHOG_KEY` (app) and `LIVE_POSTHOG_KEY` (kanosena.com) | Behind `visitorAnalytics`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
+| PostHog (EU) | No: off without `OURS_POSTHOG_KEY` (app) and `LIVE_POSTHOG_KEY` (kanosena.com), only after a yes | Behind `visitorAnalytics`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
 | OpenAI, for our ChatGPT adverts (as a separate controller) | No: off without `OURS_OPENAI_ADS_PIXEL_ID` and `OURS_OPENAI_ADS_API_KEY`, only after a yes | Behind `advertResults`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
 | Autumn (plans, trials, usage, checkout) | Not yet: comes with the move of billing to Autumn (plan of 20/12/2026); today's code accepts only a test key on a local backend | Privacy s.2 "Payments", s.6, s.8 (added 20/12/2026) |
 | Amazon SES (guided first week reminders) | No: `OURS_FIRST_WEEK_REMINDERS` unset, no key on the Worker | Written in privacy s.2, s.3, s.6, s.8 and the deletion page, shown only when `firstWeek` is true (`ours/docs/guided-first-week.md`) |
@@ -61,7 +61,7 @@ pressing "Create and schedule" is the owner's approval (s.4).
 | CopilotKit / Segment / Mastra telemetry | No: off by `COPILOTKIT_TELEMETRY_DISABLED` and `MASTRA_TELEMETRY_DISABLED` (PR 142), and the helper only runs with `OPENAI_API_KEY` | Nothing to add while both stay set |
 | Short-link services (Dub, Short.io, Kutt, LinkDrip) | No: off unless `DUB_TOKEN`, `SHORT_IO_SECRET_KEY`, `KUTT_API_KEY` or `LINK_DRIP_API_KEY` is set. The connector could send post links to one if set | Add a provider row before setting any of them |
 | Redis | Runs inside our own container (`redis://localhost`), not a provider | Not a provider |
-| Plausible, Dub, Facebook pixel, Google Tag Manager, Datafast, Sentry | No: off unless their variables are set (`STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub, so keep it unset) | Not in the privacy policy: PostHog is the only analytics it names, and only after a yes. Add any of these before setting its variables |
+| Plausible, Dub, Facebook pixel, Google Tag Manager, Datafast, Sentry | No: off unless their variables are set (`STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub, so keep it unset) | Privacy s.11 says no third-party analytics |
 
 Pages: `/privacy.html`, `/terms.html`, `/data-deletion.html` (routes in
 `apps/frontend/src/app/(legal)/`). Company facts come from `legal.ts`

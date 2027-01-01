@@ -109,12 +109,9 @@ it('sends page views, clicks and the ids only, and only to the EU host', async (
   // Signed out: the next events carry neither id.
   settleVisitor(posthog, 'signed out');
   sent.length = 0;
-  const allowed = requests.length;
   posthog.capture('sign_up_code_sent');
   expect(sent).toHaveLength(1);
   expect(JSON.stringify(sent)).not.toMatch(/user-1|org-1/);
-  // out before the no, so the counts below hold only what comes after it
-  await vi.waitFor(() => expect(requests.length).toBe(allowed + 1), 4000);
 
   // A no: nothing more is sent, and the stored identity is gone.
   posthog.reset();

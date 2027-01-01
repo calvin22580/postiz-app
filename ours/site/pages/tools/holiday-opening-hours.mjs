@@ -153,7 +153,7 @@ export function page(esc) {
       small: `Free for any business, with no email address needed. Dates checked on ${CHECKED}.`,
     }),
     panel: notice(esc),
-    body: `<section id="make" class="band ph-no-capture">
+    body: `<section id="make" class="band">
     <div class="wrap">
       <div class="section-head">
         <h2>Make your notice</h2>
@@ -206,7 +206,7 @@ export function page(esc) {
     <script type="application/json" id="figures">${JSON.stringify(figures()).replace(/</g, '\\u003c')}</script>
   </section>
 
-  <section id="words" class="ph-no-capture" hidden>
+  <section id="words" hidden>
     <div class="wrap">
       <div class="section-head">
         <h2>Words <span class="hl">to copy</span></h2>
@@ -219,7 +219,7 @@ export function page(esc) {
     </div>
   </section>
 
-  <section id="places" class="ph-no-capture">
+  <section id="places">
     <div class="wrap">
       <div class="section-head">
         <h2>Where to <span class="hl">change your hours</span></h2>

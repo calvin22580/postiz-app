@@ -11,7 +11,7 @@ export const choiceWords = {
   optional: {
     name: 'Optional cookies',
     about: {
-      analytics: 'PostHog shows us which pages you open, how far you scroll and what you click, never what you type or post.',
+      analytics: 'PostHog shows us which pages you open and what you click, never what you type or post.',
       adverts: 'We tell OpenAI if its advert leads to an account, a free trial or a payment, never your name or email.',
     } satisfies Record<Purpose, string>,
   },

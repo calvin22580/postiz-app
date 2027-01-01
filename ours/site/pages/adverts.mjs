@@ -155,7 +155,7 @@ const icon = (name) => `<img src="/platforms/large/${name.toLowerCase()}.png" wi
 const pasteBox = (esc, several) => {
   const [buns, , evening] = businesses[0].posts;
   const planned = { 0: ['08:00', buns], 4: ['17:00', evening] };
-  return `<div class="paste ph-no-capture" id="try">
+  return `<div class="paste" id="try">
         <div class="words" hidden>
           <label for="words">Paste one of your posts</label>
           <textarea id="words" rows="3" autocomplete="off" placeholder="Paste it here, or type a few words" data-several="${esc(several)}" aria-describedby="said"></textarea>
@@ -188,7 +188,7 @@ const listOf = ({ posts }) => posts.slice(0, 3).map(([photo, , words], i) => [..
 const upper = (word) => word[0].toUpperCase() + word.slice(1);
 const listBox = (esc) => {
   const [first] = advertJobs;
-  return `<div class="paste listed ph-no-capture" id="try">
+  return `<div class="paste listed" id="try">
         <fieldset class="picks"><legend>Your work</legend>${advertJobs.map(({ word }, i) => `<label><input type="radio" name="job" value="${esc(word)}" autocomplete="off"${i ? '' : ' checked'}><span>${esc(upper(word))}</span></label>`).join('')}</fieldset>
         <div class="words">
           <label for="words">Paste your posts</label>
@@ -271,7 +271,7 @@ ${advert.lean === 'paste' ? `
       <ul class="helps">
         <li><b>You need a Facebook Page</b><span>Just a Page is fine. A personal profile or a group won’t work. A Page is free to set up.</span></li>
         <li><b>For Instagram too</b><span>You need a business or creator account, linked to that Page. Not sure which you have? Instagram’s settings show it, and switching is free.</span></li>
-        <li><b>You can also connect</b><span>X, Bluesky, Telegram, Discord, Tumblr, and your own WordPress site.</span></li>
+        <li><b>You can also connect</b><span>Threads, X, Bluesky, Telegram, Discord, Tumblr, and your own WordPress site.</span></li>
       </ul>
     </div>
   </section>
@@ -378,7 +378,7 @@ ${advert.gets ? `
         <p>Check this first. It’s quicker than finding out after you’ve signed up.</p>
       </div>
       <ul class="helps">
-        <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, X, Telegram, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
+        <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Threads, Bluesky, X, Telegram, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
         <li>${(([title, text]) => `<b>${esc(title)}</b><span>${esc(text)}</span>`)(advert.words ?? (photos ? ['Yes, if you have photos but no time', `Choose them and Kanosena writes the posts for ${PHOTO_CHANNELS}. You can write your own too.`] : ['Yes, if you write your own posts', 'You bring the words and the photos. Kanosena gets them out on time.']))}</li>
         <li><b>Not yet, if you need other accounts</b><span>${(advert.notYet ?? notYetLine)(accountsPath)}</span></li>
         <li><b>No, if you only have a personal profile</b><span>Kanosena can’t post to a personal Facebook profile or a group. A Page is free to set up.</span></li>
