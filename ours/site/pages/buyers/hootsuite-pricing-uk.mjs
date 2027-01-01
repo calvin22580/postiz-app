@@ -167,7 +167,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers, ph
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>${paidCalendar(photos)}. It has no inbox and doesn’t watch for mentions of your business, so choose Hootsuite if you need those. New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile either. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
+      <p>${paidCalendar(photos)}. It has no inbox and doesn’t watch for mentions of your business, so choose Hootsuite if you need those. New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest or Google Business Profile either. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
       <p>Prices start from ${esc(price)} a month for ${tiers[0][1]} accounts, with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
       <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> compares them. Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#pricing">see our prices</a>.</p>
       </div>

@@ -206,6 +206,8 @@ from X as its own, so `platforms/large/x.png` is our own tile with the name in
 Instrument Sans, never X's logo.
 Telegram's bot developer terms (8.1) keep its logo out of a bot's branding and
 advertising, so `platforms/large/telegram.png` is a name tile too.
+Threads is a name tile as well (`platforms/large/threads.png`, 01/01/2027), like X
+and Telegram, rather than Meta's Threads logo.
 Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.

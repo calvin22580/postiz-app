@@ -40,8 +40,8 @@ vi.mock('sharp', () => ({ default: vi.fn() }));
 
 const trial = { id: 'trial' } as Organization;
 const existing = { id: 'review' } as Organization;
-const approved = ['facebook', 'instagram', 'x', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram'];
-const blocked = ['sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'devto', 'new-provider'];
+const approved = ['facebook', 'instagram', 'threads', 'x', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram'];
+const blocked = ['sandbox', 'instagram-standalone', 'linkedin-page', 'tiktok', 'youtube', 'devto', 'new-provider'];
 
 function setup(identifier = 'youtube') {
   const findUnique = vi.fn(async ({ where }) => {
@@ -113,7 +113,7 @@ describe('public trial channel access', () => {
       await expect(f.web.getIntegrationUrl(id, '', '', '', '', trial, browser, reply())).resolves.toEqual({ url: 'fictional' });
     }
     await expect(f.api.getIntegrationUrl('x', '', existing)).resolves.toEqual({ url: 'fictional' });
-    await expect(f.web.getIntegrationUrl('threads', 'account', '', '', '', existing, browser, reply())).resolves.toEqual({ url: 'fictional' });
+    await expect(f.web.getIntegrationUrl('tiktok', 'account', '', '', '', existing, browser, reply())).resolves.toEqual({ url: 'fictional' });
   });
 
   it.each(blocked)('denies %s before dashboard, API or enterprise OAuth or Redis writes', async id => {
@@ -150,7 +150,7 @@ describe('public trial channel access', () => {
   // Add Channel, onboarding, "Your first week" and the phone list all show
   // the channels as this answer lists them.
   it('offers a new workspace Facebook first, whatever the catalogue’s order, and leaves the others as they were', async () => {
-    const catalogue = ['x', 'linkedin-page', 'instagram', 'facebook', 'discord', 'bluesky', 'wordpress', 'listmonk', 'tumblr', 'telegram'];
+    const catalogue = ['x', 'linkedin-page', 'threads', 'instagram', 'facebook', 'discord', 'bluesky', 'wordpress', 'listmonk', 'tumblr', 'telegram'];
     const manager = {
       isHiddenProvider: () => false,
       getAllIntegrations: async () => ({ social: catalogue.map(identifier => ({ identifier, name: identifier })), article: [] as never[] }),
@@ -164,7 +164,7 @@ describe('public trial channel access', () => {
   it('rejects new and previously issued connect links without contacting a provider', async () => {
     const f = setup();
     await expect(f.api.createConnectLink(trial, { integration: 'youtube' })).rejects.toMatchObject({ status: 403 });
-    await expect(f.service.createConnectLink(trial.id, 'threads')).rejects.toThrow(ForbiddenException);
+    await expect(f.service.createConnectLink(trial.id, 'tiktok')).rejects.toThrow(ForbiddenException);
     await expect(f.callback.getConnectLink('token')).rejects.toThrow(ForbiddenException);
     await expect(f.callback.startConnectLink('token')).rejects.toThrow(ForbiddenException);
     await expect(f.service.startConnectLink('token')).rejects.toThrow(ForbiddenException);
@@ -262,7 +262,8 @@ describe('platforms limited until review', () => {
     expect((await f.web.availableChannels(existing)).social.every(p => p.name === p.identifier)).toBe(true);
     vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok,facebook');
     expect((await f.web.availableChannels(trial)).social.map(p => [p.identifier, p.name])).toEqual([
-      ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['x', 'x'], ['tumblr', 'tumblr'],
+      ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['threads', 'threads (limited until review)'],
+      ['x', 'x'], ['tumblr', 'tumblr'],
       ['discord', 'discord'], ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'], ['telegram', 'telegram'],
     ]);
   });
