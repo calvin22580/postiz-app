@@ -73,6 +73,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
     before: [
       'A Threads profile for your business. You sign in on Threads’ own screen.',
       'If you use more than one profile, check it’s the business one before you allow the connection.',
+      'From 22/03/2027, Threads lets apps post only for public profiles of people aged 18 or over.',
     ],
   },
   tumblr: {
