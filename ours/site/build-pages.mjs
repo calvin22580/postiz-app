@@ -1004,7 +1004,7 @@ function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap">
       <ol class="updates">
-        ${(PHOTOS ? [storyUpdate, ...updates] : updates)
+        ${(PHOTOS ? [storyUpdate, ...updates].sort((a, b) => b.iso.localeCompare(a.iso)) : updates)
           .map(
             (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>

@@ -213,7 +213,7 @@ export const examples = {
     ],
     sources: [
       ['Up to 75 days ahead, no scheduled replies (MacRumors, 24/01/2025)', 'https://www.macrumors.com/2025/01/24/threads-now-lets-you-schedule-posts'],
-      ['No published limit, scheduled posts wait in Drafts (Sked Social, 26/10/2026)', 'https://skedsocial.com/blog/schedule-threads-posts'],
+      ['No published limit, scheduled posts wait in Drafts, one topic tag a post (Sked Social, 26/10/2026)', 'https://skedsocial.com/blog/schedule-threads-posts'],
     ],
     questions: [
       ['How do I schedule a post on Threads?', 'Write the post, tap the menu with three dots and choose Schedule. Pick a day and time, then tap Schedule again. The post waits in your drafts until then.'],

@@ -159,7 +159,7 @@ export function page(esc, { accountsPath, price, trialShort, tiers, photos }) {
           return `${pounds} | ${plan}`;
         }),
       ]), ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.later, hootsuite.HOOTSUITE.plans, hootsuite.HOOTSUITE.pounds, hootsuite.HOOTSUITE.standard, hootsuite.HOOTSUITE.monthly, SOURCES.sprout, SOURCES.sproutMonthly, SOURCES.hmrc])}. VAT is included where the tool adds it. Metricool and Kanosena don’t add any today. Later has no Google Business Profile, X or Bluesky, and Kanosena only posts to Facebook, Instagram, Bluesky and X from this list, so check your networks above first.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.later, hootsuite.HOOTSUITE.plans, hootsuite.HOOTSUITE.pounds, hootsuite.HOOTSUITE.standard, hootsuite.HOOTSUITE.monthly, SOURCES.sprout, SOURCES.sproutMonthly, SOURCES.hmrc])}. VAT is included where the tool adds it. Metricool and Kanosena don’t add any today. Later has no Google Business Profile, X or Bluesky, and Kanosena only posts to Facebook, Instagram, Threads, Bluesky and X from this list, so check your networks above first.</p>
     </div>
   </section>
 

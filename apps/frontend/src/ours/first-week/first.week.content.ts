@@ -69,6 +69,12 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
     },
     editor: 'Instagram needs a photo or video. Add one in the editor before you schedule.',
   },
+  threads: {
+    before: [
+      'A Threads profile for your business. You sign in on Threads’ own screen.',
+      'If you use more than one profile, check it’s the business one before you allow the connection.',
+    ],
+  },
   tumblr: {
     before: ['A Tumblr blog you can post on.', 'The Tumblr login for that blog.'],
     help: '/help-tumblr-discord.html',
