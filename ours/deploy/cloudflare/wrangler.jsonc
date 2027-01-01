@@ -196,7 +196,8 @@
     // they create for us. Tested against real servers, legal wording live.
     // threads is shown from 10/12/2026. Meta approved its four permissions
     // (review sent 20/12/2026, approved by 01/01/2027), so any Threads profile
-    // can connect, and new workspaces are offered it (publicChannels in
+    // can connect (from 22/03/2027 only public profiles of people aged 18 or
+    // over, Meta's rule), and new workspaces are offered it (publicChannels in
     // trial.channel.service.ts). See ours/docs/platform-review/threads.md.
     // tiktok is shown: the app "Kanosena" is live in production (11/12/2026)
     // and the Worker has used its production keys since 19/12/2026, so the

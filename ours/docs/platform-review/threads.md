@@ -82,7 +82,7 @@ Upstream also has an auto-repost "Plug" that reads likes. Plugs are hidden in ou
 - The Cloudflare deploy sends `THREADS_APP_ID` and `THREADS_APP_SECRET` to the Worker once both repository secrets exist (`.github/workflows/ours-deploy-cloudflare.yml`). Unset secrets are left out, so deploys before then are unaffected.
 - **Review deploy** (Calvin's go): this PR takes `threads` out of `HIDDEN_PROVIDERS` in `ours/deploy/cloudflare/wrangler.jsonc` and adds Threads to the privacy policy, terms, data deletion and about pages. Then run "Deploy to Cloudflare (ours)" (never while another deploy runs). Sign-up is closed on the live site, so only our test accounts see the new channel. Until approval, only the Threads Tester can connect; anyone else gets an error from Threads.
 - After the deploy: Calvin signs in to the review account and connects @kanosena.app ("Add Channel" → "Threads"). That connect also counts as the first `threads_basic` call.
-- After approval Threads stays visible. Customers can connect any Threads profile. A public profile's grant renews with each token refresh; a private profile has to reconnect every 90 days (Meta's rule).
+- After approval Threads stays visible. Customers can connect any Threads profile until 22/03/2027; from then Meta allows only public profiles of people aged 18 or over (see Result above). A public profile's grant renews with each token refresh; a private profile has to reconnect every 90 days (Meta's rule).
 
 ## Screencasts
 

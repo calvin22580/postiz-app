@@ -106,7 +106,7 @@ export const platforms = [
   {
     name: 'Threads',
     icon: 'threads',
-    note: 'Up to 500 characters a post. Replies you add go out under it.',
+    note: 'Up to 500 characters a post. Replies you add go out under it. From 22/03/2027, Threads lets apps post only for public profiles of people aged 18 or over.',
     status: 'now',
     sees: 'Your Threads profile’s ID, username and picture.',
     does: 'Publish the posts you approve, add the follow-up replies you wrote under them, and show you views, likes, replies, reposts and quotes for those posts. We don’t read, hide or answer other people’s replies.',
